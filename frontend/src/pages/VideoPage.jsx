@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import VideoCard from '../components/VideoCard'
+import SubscribeButton from '../components/SubscribeButton'
 
 // ── Reply thread for a single comment ────────────────────────────────────────
 function CommentReplies({ videoId, comment, user, token, apiUrl, formatDate }) {
@@ -340,6 +341,9 @@ function VideoPage() {
                 {formatViews(video.views)} • {formatDate(video.uploaded_at)}
               </p>
             </div>
+            {!(user && video.user_id === user.id) && (
+              <SubscribeButton channelName={video.channel_name} />
+            )}
           </div>
 
           <div className="flex items-center gap-2">

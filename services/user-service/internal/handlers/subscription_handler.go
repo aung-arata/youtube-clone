@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -73,8 +74,8 @@ func (h *SubscriptionHandler) Unsubscribe(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	channelName := vars["channelName"]
-	if channelName == "" {
+	channelName, err := url.PathUnescape(vars["channelName"])
+	if err != nil || channelName == "" {
 		http.Error(w, "Channel name is required", http.StatusBadRequest)
 		return
 	}
@@ -151,8 +152,8 @@ func (h *SubscriptionHandler) CheckSubscription(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	channelName := vars["channelName"]
-	if channelName == "" {
+	channelName, err := url.PathUnescape(vars["channelName"])
+	if err != nil || channelName == "" {
 		http.Error(w, "Channel name is required", http.StatusBadRequest)
 		return
 	}

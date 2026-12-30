@@ -136,8 +136,9 @@ func main() {
 
 func proxyToService(serviceURL, pathPrefix string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Extract the path after /api
-		path := strings.TrimPrefix(r.URL.Path, "/api")
+		// Extract the path after /api. It stays escaped, because names in it can
+		// contain characters like "?", "%" and "/".
+		path := strings.TrimPrefix(r.URL.EscapedPath(), "/api")
 
 		// Build target URL
 		targetURL := serviceURL + path
