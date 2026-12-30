@@ -100,8 +100,14 @@ func TestValidateToken_TamperedToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateToken error: %v", err)
 	}
-	// Tamper with the last character of the signature
-	tampered := token[:len(token)-1] + "X"
+	// Change the first character of the signature. The last one carries unused
+	// bits, so replacing it can leave the signature unchanged.
+	sig := strings.LastIndex(token, ".") + 1
+	replacement := "A"
+	if token[sig] == 'A' {
+		replacement = "B"
+	}
+	tampered := token[:sig] + replacement + token[sig+1:]
 	_, err = ValidateToken(tampered)
 	if err == nil {
 		t.Error("expected error for tampered token, got nil")
