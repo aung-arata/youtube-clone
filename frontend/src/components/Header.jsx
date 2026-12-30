@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
+import Avatar from './Avatar'
 
 function Header({ onMenuClick, onSearch, darkMode, onToggleDarkMode }) {
   const [searchQuery, setSearchQuery] = useState('')
@@ -117,8 +118,8 @@ function Header({ onMenuClick, onSearch, darkMode, onToggleDarkMode }) {
         </button>
         {user ? (
           <div className="relative group">
-            <button className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center text-white font-semibold">
-              {user.username.charAt(0).toUpperCase()}
+            <button className="block">
+              <Avatar user={user} className="w-8 h-8" />
             </button>
             <div className="absolute right-0 top-10 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg py-2 w-48 hidden group-hover:block z-50">
               <button

@@ -55,6 +55,7 @@ func main() {
 	api.PathPrefix("/auth").HandlerFunc(proxyToService(userServiceURL, "/auth"))
 
 	// Video routes - more specific paths first
+	api.PathPrefix("/uploads/avatars/").HandlerFunc(proxyToService(userServiceURL, "/uploads/avatars/"))
 	api.PathPrefix("/upload").HandlerFunc(proxyToService(videoServiceURL, "/upload"))
 	api.PathPrefix("/uploads/").HandlerFunc(proxyToService(videoServiceURL, "/uploads/"))
 	api.PathPrefix("/videos/{videoId}/comments/{commentId}/replies").HandlerFunc(proxyToService(commentServiceURL, "/videos"))

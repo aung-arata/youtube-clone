@@ -79,8 +79,11 @@ export function AuthProvider({ children }) {
     setUser(null)
   }
 
+  // Shows a profile change everywhere without another request.
+  const updateUser = (changes) => setUser((prev) => ({ ...prev, ...changes }))
+
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, signup, logout }}>
+    <AuthContext.Provider value={{ user, token, loading, login, signup, logout, updateUser }}>
       {children}
     </AuthContext.Provider>
   )

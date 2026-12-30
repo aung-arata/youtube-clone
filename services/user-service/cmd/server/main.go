@@ -75,6 +75,15 @@ func newRouter(db *sql.DB) *mux.Router {
 	r.Handle("/users/{id}", middleware.OptionalAuthMiddleware(http.HandlerFunc(userHandler.GetUser))).Methods("GET")
 	r.Handle("/users/{id}", middleware.RequireSelf("id", userHandler.UpdateUser)).Methods("PUT")
 
+	// Avatar routes
+	avatarDir := os.Getenv("AVATAR_DIR")
+	if avatarDir == "" {
+		avatarDir = "./uploads/avatars"
+	}
+	avatarHandler := handlers.NewAvatarHandler(db, avatarDir)
+	r.Handle("/users/{id}/avatar", middleware.RequireSelf("id", avatarHandler.UploadAvatar)).Methods("POST")
+	r.HandleFunc("/uploads/avatars/{id:[0-9]+}.jpg", avatarHandler.ServeAvatar).Methods("GET", "HEAD")
+
 	// Plan routes
 	planHandler := handlers.NewPlanHandler(db)
 	r.HandleFunc("/plans", planHandler.GetPlans).Methods("GET")
