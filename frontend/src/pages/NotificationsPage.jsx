@@ -34,10 +34,11 @@ function NotificationsPage() {
   const markAllRead = async () => {
     try {
       const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8080'
-      await fetch(`${apiUrl}/api/users/${user.id}/notifications/read`, {
+      const response = await fetch(`${apiUrl}/api/users/${user.id}/notifications/mark-all-read`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       })
+      if (!response.ok) throw new Error('Failed to mark notifications as read')
       setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })))
     } catch {
       // Silently fail
