@@ -110,8 +110,9 @@ func newRouter(db *sql.DB, uploadHandler *handlers.UploadHandler, uploadBaseDir 
 	r.Handle("/videos/{id}/analytics", middleware.OptionalAuthMiddleware(http.HandlerFunc(videoHandler.GetVideoAnalytics))).Methods("GET")
 	r.Handle("/videos", middleware.RequireLogin(videoHandler.CreateVideo)).Methods("POST")
 	r.HandleFunc("/videos/{id}/views", videoHandler.IncrementViews).Methods("POST")
-	r.HandleFunc("/videos/{id}/like", videoHandler.LikeVideo).Methods("POST")
-	r.HandleFunc("/videos/{id}/dislike", videoHandler.DislikeVideo).Methods("POST")
+	r.Handle("/videos/{id}/like", middleware.RequireLogin(videoHandler.LikeVideo)).Methods("POST")
+	r.Handle("/videos/{id}/dislike", middleware.RequireLogin(videoHandler.DislikeVideo)).Methods("POST")
+	r.Handle("/videos/{id}/reaction", middleware.RequireLogin(videoHandler.RemoveReaction)).Methods("DELETE")
 
 	// Playlist routes
 	playlistHandler := handlers.NewPlaylistHandler(db)

@@ -163,5 +163,27 @@ func GetAllMigrations() []Migration {
 				return err
 			},
 		},
+		{
+			Version:     6,
+			Name:        "create_video_reactions_table",
+			Description: "Creates the video_reactions table, which holds at most one like or dislike per user and video",
+			Up: func(db *sql.DB) error {
+				query := `
+				CREATE TABLE IF NOT EXISTS video_reactions (
+					video_id INTEGER NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+					user_id INTEGER NOT NULL,
+					reaction VARCHAR(10) NOT NULL CHECK (reaction IN ('like', 'dislike')),
+					created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+					PRIMARY KEY (video_id, user_id)
+				);
+				`
+				_, err := db.Exec(query)
+				return err
+			},
+			Down: func(db *sql.DB) error {
+				_, err := db.Exec("DROP TABLE IF EXISTS video_reactions CASCADE")
+				return err
+			},
+		},
 	}
 }

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
-import { useParams, Link } from 'react-router-dom'
+import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import VideoCard from '../components/VideoCard'
 
@@ -129,6 +129,7 @@ function CommentReplies({ videoId, comment, user, token, apiUrl, formatDate }) {
 
 function VideoPage() {
   const { id } = useParams()
+  const navigate = useNavigate()
   const { user, token } = useAuth()
   const [video, setVideo] = useState(null)
   const [comments, setComments] = useState([])
@@ -137,6 +138,7 @@ function VideoPage() {
   const [error, setError] = useState(null)
   const [newComment, setNewComment] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [reacting, setReacting] = useState(false)
 
   const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8080'
   // Private videos are only returned to their owner.
@@ -205,21 +207,25 @@ function VideoPage() {
     }
   }
 
-  const handleLike = async () => {
-    try {
-      await fetch(`${apiUrl}/api/videos/${id}/like`, { method: 'POST' })
-      fetchVideo()
-    } catch {
-      // Silently fail
+  // Clicking the active button again takes the like or dislike back.
+  const handleReaction = async (reaction) => {
+    if (!user) {
+      navigate('/login')
+      return
     }
-  }
-
-  const handleDislike = async () => {
+    setReacting(true)
     try {
-      await fetch(`${apiUrl}/api/videos/${id}/dislike`, { method: 'POST' })
-      fetchVideo()
+      const response = video.my_reaction === reaction
+        ? await fetch(`${apiUrl}/api/videos/${id}/reaction`, { method: 'DELETE', headers: authHeaders })
+        : await fetch(`${apiUrl}/api/videos/${id}/${reaction}`, { method: 'POST', headers: authHeaders })
+      if (response.ok) {
+        const result = await response.json()
+        setVideo((prev) => (prev.id === video.id ? { ...prev, ...result } : prev))
+      }
     } catch {
       // Silently fail
+    } finally {
+      setReacting(false)
     }
   }
 
@@ -344,19 +350,25 @@ function VideoPage() {
 
           <div className="flex items-center gap-2">
             <button
-              onClick={handleLike}
+              onClick={() => handleReaction('like')}
+              disabled={reacting}
+              aria-label="Like"
+              aria-pressed={video.my_reaction === 'like'}
               className="flex items-center gap-1 px-4 py-2 bg-gray-100 dark:bg-gray-700 rounded-full hover:bg-gray-200 dark:hover:bg-gray-600"
             >
-              <svg className="w-5 h-5 dark:text-gray-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-5 h-5 dark:text-gray-200" fill={video.my_reaction === 'like' ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 10h4.764a2 2 0 011.789 2.894l-3.5 7A2 2 0 0115.263 21h-4.017c-.163 0-.326-.02-.485-.06L7 20m7-10V5a2 2 0 00-2-2h-.095c-.5 0-.905.405-.905.905 0 .714-.211 1.412-.608 2.006L7 11v9m7-10h-2M7 20H5a2 2 0 01-2-2v-6a2 2 0 012-2h2.5" />
               </svg>
               <span className="dark:text-gray-200">{video.likes || 0}</span>
             </button>
             <button
-              onClick={handleDislike}
+              onClick={() => handleReaction('dislike')}
+              disabled={reacting}
+              aria-label="Dislike"
+              aria-pressed={video.my_reaction === 'dislike'}
               className="flex items-center gap-1 px-4 py-2 bg-gray-100 dark:bg-gray-700 rounded-full hover:bg-gray-200 dark:hover:bg-gray-600"
             >
-              <svg className="w-5 h-5 dark:text-gray-200 rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-5 h-5 dark:text-gray-200 rotate-180" fill={video.my_reaction === 'dislike' ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 10h4.764a2 2 0 011.789 2.894l-3.5 7A2 2 0 0115.263 21h-4.017c-.163 0-.326-.02-.485-.06L7 20m7-10V5a2 2 0 00-2-2h-.095c-.5 0-.905.405-.905.905 0 .714-.211 1.412-.608 2.006L7 11v9m7-10h-2M7 20H5a2 2 0 01-2-2v-6a2 2 0 012-2h2.5" />
               </svg>
               <span className="dark:text-gray-200">{video.dislikes || 0}</span>
