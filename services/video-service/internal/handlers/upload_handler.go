@@ -163,6 +163,9 @@ RETURNING id, user_id, title, description, url, thumbnail, channel_name, channel
 
 	qualities := []string{"360p", "480p", "720p", "1080p"}
 	if err := h.transcoding.QueueTranscoding(video.ID, videoPath, qualities); err != nil {
+		if _, delErr := h.db.Exec(`DELETE FROM videos WHERE id = $1`, video.ID); delErr != nil {
+			log.Printf("cleanup: failed to delete video record %d: %v", video.ID, delErr)
+		}
 		h.storage.DeleteFile(videoURL)
 		if thumbnailPath != "" {
 			_ = os.Remove(thumbnailPath)

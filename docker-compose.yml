@@ -122,6 +122,7 @@ services:
       dockerfile: Dockerfile
     container_name: video_service
     environment:
+      TRANSCODING_OUTPUT_DIR: /root/transcoded
       DB_HOST: video-db
       DB_PORT: 5432
       DB_USER: postgres
@@ -131,6 +132,9 @@ services:
       JWT_SECRET: ${JWT_SECRET:-youtube-clone-secret-key-change-in-production}
     ports:
       - "8081:8081"
+    volumes:
+      - video_uploads:/root/uploads
+      - video_transcoded:/root/transcoded
     depends_on:
       video-db:
         condition: service_healthy
@@ -339,6 +343,8 @@ volumes:
   history_db_data:
   admin_db_data:
   notification_db_data:
+  video_uploads:
+  video_transcoded:
 
 networks:
   microservices_network:

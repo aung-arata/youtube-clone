@@ -180,7 +180,8 @@ func (s *TranscodingService) worker(id int) {
 }
 
 // ExtractThumbnail extracts a frame from the video at the given second offset
-// and saves it as a JPEG. Returns the output path or error.
+// and saves it as a JPEG. Clips shorter than the offset fall back to their
+// first frame. Returns the output path or error.
 func (s *TranscodingService) ExtractThumbnail(sourcePath, outputDir string, videoID int, atSecond float64) (string, error) {
 	outPath := filepath.Join(outputDir, fmt.Sprintf("thumb_%d.jpg", videoID))
 	args := []string{
@@ -194,6 +195,14 @@ func (s *TranscodingService) ExtractThumbnail(sourcePath, outputDir string, vide
 	cmd := exec.Command(s.ffmpegPath, args...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("thumbnail extraction failed: %v\n%s", err, out)
+	}
+	// FFmpeg exits successfully without writing a file when the offset is past
+	// the end of the clip.
+	if _, err := os.Stat(outPath); err != nil {
+		if atSecond > 0 {
+			return s.ExtractThumbnail(sourcePath, outputDir, videoID, 0)
+		}
+		return "", fmt.Errorf("thumbnail extraction produced no image: %w", err)
 	}
 	return outPath, nil
 }
@@ -215,7 +224,7 @@ func (s *TranscodingService) QueueTranscoding(videoID int, sourcePath string, qu
 		}
 
 		// Create job record in database
-		outputPath := filepath.Join(s.outputDir, fmt.Sprintf("video_%d_%s.mp4", videoID, quality))
+		outputPath := s.outputPath(videoID, quality)
 
 		query := `
 			INSERT INTO transcoding_jobs (video_id, target_quality, status)
@@ -256,6 +265,146 @@ func (s *TranscodingService) QueueTranscoding(videoID int, sourcePath string, qu
 	return nil
 }
 
+// outputPath returns where the transcoded file for a video and quality is stored.
+func (s *TranscodingService) outputPath(videoID int, quality string) string {
+	return filepath.Join(s.outputDir, fmt.Sprintf("video_%d_%s.mp4", videoID, quality))
+}
+
+// ResumeUnfinished puts jobs that were pending or running when the service last
+// stopped back on the queue, and corrects videos whose jobs had all finished
+// but whose status was never updated. The queue lives in memory, so without
+// this a restart would leave those videos unfinished for good.
+func (s *TranscodingService) ResumeUnfinished() error {
+	rows, err := s.db.Query(`
+		SELECT j.id, j.video_id, j.target_quality, v.url
+		FROM transcoding_jobs j
+		INNER JOIN videos v ON v.id = j.video_id
+		WHERE j.status IN ('pending', 'processing')
+		ORDER BY j.id
+	`)
+	if err != nil {
+		return fmt.Errorf("failed to load unfinished jobs: %w", err)
+	}
+	defer rows.Close()
+
+	var jobs []*TranscodingJob
+	for rows.Next() {
+		var job TranscodingJob
+		var videoURL string
+		if err := rows.Scan(&job.ID, &job.VideoID, &job.TargetQuality, &videoURL); err != nil {
+			return fmt.Errorf("failed to read unfinished job: %w", err)
+		}
+		job.Status = "pending"
+		job.SourcePath = filepath.Join(s.allowedInputDir, strings.TrimPrefix(videoURL, "/uploads/"))
+		job.OutputPath = s.outputPath(job.VideoID, job.TargetQuality)
+		jobs = append(jobs, &job)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("failed to read unfinished jobs: %w", err)
+	}
+
+	videoIDs, err := s.videosWithStaleStatus()
+	if err != nil {
+		return err
+	}
+	for _, videoID := range videoIDs {
+		s.refreshVideoStatus(videoID)
+	}
+
+	if len(jobs) == 0 {
+		return nil
+	}
+	log.Printf("Resuming %d unfinished transcoding jobs", len(jobs))
+
+	// There can be more jobs than the queue holds, so don't block startup.
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		for _, job := range jobs {
+			select {
+			case s.jobQueue <- job:
+			case <-s.ctx.Done():
+				return
+			}
+		}
+	}()
+	return nil
+}
+
+// videosWithStaleStatus returns videos still marked as unfinished although none
+// of their jobs is waiting or running.
+func (s *TranscodingService) videosWithStaleStatus() ([]int, error) {
+	rows, err := s.db.Query(`
+		SELECT v.id
+		FROM videos v
+		INNER JOIN transcoding_jobs j ON j.video_id = v.id
+		WHERE v.processing_status IN ('pending', 'processing')
+		GROUP BY v.id
+		HAVING bool_and(j.status IN ('completed', 'failed'))
+	`)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load videos with a stale status: %w", err)
+	}
+	defer rows.Close()
+
+	var ids []int
+	for rows.Next() {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("failed to read video with a stale status: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// refreshVideoStatus derives a video's processing_status from its jobs, so that
+// a video becomes ready without anyone polling the status endpoint.
+func (s *TranscodingService) refreshVideoStatus(videoID int) {
+	if err := s.updateVideoStatus(videoID); err != nil {
+		log.Printf("Failed to update status of video %d: %v", videoID, err)
+	}
+}
+
+func (s *TranscodingService) updateVideoStatus(videoID int) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	// Lock the video before reading its jobs. Workers finish jobs of the same
+	// video at the same time, and the last one to get the lock has to see every
+	// job, or it would overwrite "ready" with an older "processing".
+	var current string
+	if err := tx.QueryRow(`SELECT processing_status FROM videos WHERE id = $1 FOR UPDATE`, videoID).Scan(&current); err != nil {
+		if err == sql.ErrNoRows {
+			return nil // deleted while its jobs were running
+		}
+		return err
+	}
+
+	var status string
+	if err := tx.QueryRow(`
+		SELECT CASE
+			WHEN bool_or(status = 'failed') THEN 'failed'
+			WHEN bool_and(status = 'completed') THEN 'ready'
+			ELSE 'processing'
+		END
+		FROM transcoding_jobs
+		WHERE video_id = $1
+	`, videoID).Scan(&status); err != nil {
+		return err
+	}
+
+	if status != current {
+		if _, err := tx.Exec(`UPDATE videos SET processing_status = $1, updated_at = NOW() WHERE id = $2`, status, videoID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 // processJob handles the actual transcoding
 func (s *TranscodingService) processJob(job *TranscodingJob) {
 	// Update job status to processing
@@ -266,6 +415,7 @@ func (s *TranscodingService) processJob(job *TranscodingJob) {
 	preset, ok := QualityPresets[job.TargetQuality]
 	if !ok {
 		s.updateJobStatus(job.ID, "failed", 0, "Unknown quality preset")
+		s.refreshVideoStatus(job.VideoID)
 		return
 	}
 
@@ -289,9 +439,16 @@ func (s *TranscodingService) processJob(job *TranscodingJob) {
 	// Run the command
 	output, err := cmd.CombinedOutput()
 	if err != nil {
+		if s.ctx.Err() != nil {
+			// The service is stopping, so the job was interrupted and did not
+			// fail. ResumeUnfinished picks it up on the next start.
+			s.updateJobStatus(job.ID, "pending", 0, "")
+			return
+		}
 		errMsg := fmt.Sprintf("FFmpeg error: %v\nOutput: %s", err, string(output))
 		s.updateJobStatus(job.ID, "failed", 0, errMsg)
 		s.updateQualityStatus(job.VideoID, job.TargetQuality, "failed")
+		s.refreshVideoStatus(job.VideoID)
 		log.Printf("Transcoding failed for video %d quality %s: %s", job.VideoID, job.TargetQuality, errMsg)
 		return
 	}
@@ -311,6 +468,7 @@ func (s *TranscodingService) processJob(job *TranscodingJob) {
 	completedAt := time.Now()
 	job.CompletedAt = &completedAt
 	s.updateJobStatus(job.ID, "completed", 100, "")
+	s.refreshVideoStatus(job.VideoID)
 
 	log.Printf("Transcoding completed for video %d quality %s", job.VideoID, job.TargetQuality)
 }
