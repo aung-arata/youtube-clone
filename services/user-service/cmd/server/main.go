@@ -56,7 +56,8 @@ func main() {
 
 // newRouter wires every route to its handler and access rule.
 func newRouter(db *sql.DB) *mux.Router {
-	r := mux.NewRouter()
+	// Match on the escaped path, so that a channel name can contain a slash.
+	r := mux.NewRouter().UseEncodedPath()
 
 	// Auth routes (public)
 	authHandler := handlers.NewAuthHandler(db)
