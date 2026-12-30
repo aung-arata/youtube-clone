@@ -3,14 +3,20 @@ package handlers
 import (
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/aung-arata/youtube-clone/services/video-service/internal/middleware"
 	"github.com/aung-arata/youtube-clone/services/video-service/internal/models"
 	"github.com/gorilla/mux"
 )
+
+// maxPlaylistNameLength is the size of the name column. Keep it in sync with
+// frontend/src/components/CreatePlaylistForm.jsx.
+const maxPlaylistNameLength = 255
 
 type PlaylistHandler struct {
 	db *sql.DB
@@ -62,8 +68,13 @@ func (h *PlaylistHandler) CreatePlaylist(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	if strings.TrimSpace(req.Name) == "" {
+	req.Name = strings.TrimSpace(req.Name)
+	if req.Name == "" {
 		http.Error(w, "Playlist name is required", http.StatusBadRequest)
+		return
+	}
+	if utf8.RuneCountInString(req.Name) > maxPlaylistNameLength {
+		http.Error(w, fmt.Sprintf("Playlist name must be %d characters or fewer", maxPlaylistNameLength), http.StatusBadRequest)
 		return
 	}
 
@@ -213,8 +224,13 @@ func (h *PlaylistHandler) UpdatePlaylist(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	if strings.TrimSpace(req.Name) == "" {
+	req.Name = strings.TrimSpace(req.Name)
+	if req.Name == "" {
 		http.Error(w, "Playlist name is required", http.StatusBadRequest)
+		return
+	}
+	if utf8.RuneCountInString(req.Name) > maxPlaylistNameLength {
+		http.Error(w, fmt.Sprintf("Playlist name must be %d characters or fewer", maxPlaylistNameLength), http.StatusBadRequest)
 		return
 	}
 
@@ -278,6 +294,51 @@ func (h *PlaylistHandler) DeletePlaylist(w http.ResponseWriter, r *http.Request)
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// GetPlaylistsWithVideo returns the IDs of the caller's own playlists that
+// contain the video.
+func (h *PlaylistHandler) GetPlaylistsWithVideo(w http.ResponseWriter, r *http.Request) {
+	userID, ok := middleware.UserID(r.Context())
+	if !ok {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+	videoID, err := strconv.Atoi(mux.Vars(r)["id"])
+	if err != nil {
+		http.Error(w, "Invalid video ID", http.StatusBadRequest)
+		return
+	}
+
+	rows, err := h.db.QueryContext(r.Context(), `
+		SELECT p.id
+		FROM playlists p
+		INNER JOIN playlist_videos pv ON pv.playlist_id = p.id
+		WHERE p.user_id = $1 AND pv.video_id = $2
+		ORDER BY p.id
+	`, userID, videoID)
+	if err != nil {
+		http.Error(w, "Database error", http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+
+	ids := []int{}
+	for rows.Next() {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			http.Error(w, "Database error", http.StatusInternalServerError)
+			return
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		http.Error(w, "Database error", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string][]int{"playlist_ids": ids})
+}
+
 // AddVideoToPlaylist adds a video to a playlist
 func (h *PlaylistHandler) AddVideoToPlaylist(w http.ResponseWriter, r *http.Request) {
 	vars := mux.Vars(r)
@@ -299,24 +360,23 @@ func (h *PlaylistHandler) AddVideoToPlaylist(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	// Get next position
-	var maxPosition int
-	err = h.db.QueryRowContext(r.Context(), "SELECT COALESCE(MAX(position), -1) FROM playlist_videos WHERE playlist_id = $1", playlistID).Scan(&maxPosition)
-	if err != nil && err != sql.ErrNoRows {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
+	// Only a video the caller can open can be added, at the end of the list.
 	query := `
 		INSERT INTO playlist_videos (playlist_id, video_id, position)
-		VALUES ($1, $2, $3)
+		SELECT $1, id, (SELECT COALESCE(MAX(position), -1) + 1 FROM playlist_videos WHERE playlist_id = $1)
+		FROM videos
+		WHERE id = $2 AND (visibility <> 'private' OR user_id = $3 OR $4)
 		RETURNING id, playlist_id, video_id, position, added_at
 	`
 
+	viewerID, isAdmin := viewer(r)
 	var pv models.PlaylistVideo
-	err = h.db.QueryRowContext(r.Context(), query, playlistID, req.VideoID, maxPosition+1).Scan(
+	err = h.db.QueryRowContext(r.Context(), query, playlistID, req.VideoID, viewerID, isAdmin).Scan(
 		&pv.ID, &pv.PlaylistID, &pv.VideoID, &pv.Position, &pv.AddedAt)
-	if err != nil {
+	if err == sql.ErrNoRows {
+		http.Error(w, "Video not found", http.StatusNotFound)
+		return
+	} else if err != nil {
 		// Check if already in playlist
 		if strings.Contains(err.Error(), "duplicate key") {
 			http.Error(w, "Video already in playlist", http.StatusConflict)
