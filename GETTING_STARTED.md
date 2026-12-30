@@ -4,9 +4,9 @@
 
 - **Docker + Docker Compose** — recommended for running all services
 - **Or** for local development:
-  - Go 1.21+
-  - Node.js 18+ and npm
-  - PHP 8.2+ with Composer (admin service only)
+  - Go 1.26
+  - Node.js 20.19+ and npm
+  - PHP 8.4 with Composer (admin service only)
   - PostgreSQL 15+
 
 ## Docker Compose (Recommended)
@@ -19,7 +19,7 @@ cd youtube-clone
 
 # Set up environment variables (required before first run)
 cp .env.example .env
-# Edit .env and set a strong POSTGRES_PASSWORD
+# Edit .env and set a strong POSTGRES_PASSWORD and JWT_SECRET
 
 # Build and start all services
 docker compose up -d

@@ -18,6 +18,9 @@ CREATE TABLE videos (
     dislikes     INTEGER DEFAULT 0,
     category     VARCHAR(50) DEFAULT 'General',
     duration     VARCHAR(20),
+    user_id      INTEGER,  -- owner, references user-service via API
+    visibility   VARCHAR(20) NOT NULL DEFAULT 'public',   -- public, unlisted, private
+    processing_status VARCHAR(20) NOT NULL DEFAULT 'pending',  -- pending, processing, ready, failed
     uploaded_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -31,6 +34,8 @@ CREATE INDEX idx_videos_channel_name ON videos (channel_name);
 CREATE INDEX idx_videos_uploaded_at  ON videos (uploaded_at DESC);
 CREATE INDEX idx_videos_category     ON videos (category);
 ```
+
+Other tables: `playlists`, `playlist_videos`, `video_qualities`, `transcoding_jobs`.
 
 ## User Service — `user_service_db`
 
@@ -99,13 +104,13 @@ CREATE INDEX idx_notifications_created_at ON notifications (created_at DESC);
 
 ## Admin Service — `admin_service_db`
 
-The admin service schema is managed by Symfony migrations. The initial schema is in `services/admin-service/config/schema.sql` and is auto-applied when the container starts.
+The schema is in `services/admin-service/config/schema.sql`. It is applied when the database container starts for the first time. There are no Symfony migrations yet.
 
 Key tables: `blog_posts`, `documentation`, `help_articles`, `email_templates`, `email_logs`, `admin_users`, `moderation_queue`.
 
 ## Migration versioning
 
-Each Go service tracks applied migrations in:
+The video service runs its versioned migrations at startup (`services/video-service/internal/migrations`). The other Go services create their tables directly in `internal/database`. Applied migrations are tracked in:
 
 ```sql
 CREATE TABLE schema_migrations (
@@ -117,7 +122,7 @@ CREATE TABLE schema_migrations (
 );
 ```
 
-To run or roll back migrations in Go services:
+To run or roll back migrations by hand:
 
 ```go
 manager := migrations.NewMigrationManager(db)

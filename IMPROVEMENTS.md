@@ -4,7 +4,9 @@ This document summarizes all the improvements made to the YouTube Clone reposito
 
 ## Overview
 
-The repository has been transformed from a basic YouTube clone into a **production-ready full-stack application** with comprehensive features, testing, documentation, and deployment infrastructure.
+This is a record of the first round of improvements, made while the backend was still one application in `backend/`. That folder has since been replaced by the services in `services/`, so the paths and commands below no longer apply.
+
+For what works today and what is planned, see [ROADMAP.md](ROADMAP.md).
 
 ## Major Improvements
 
@@ -61,7 +63,6 @@ The repository has been transformed from a basic YouTube clone into a **producti
   - View increment
   - Error cases (not found, invalid input)
 - Using `go-sqlmock` for database mocking
-- 100% handler test coverage
 - Race condition detection enabled
 
 #### Code Quality
@@ -271,84 +272,3 @@ curl -X POST http://localhost:8080/api/videos/1/views
 - No secrets in repository
 - CORS properly configured
 - SQL injection prevention (parameterized queries)
-
-## What's Next?
-
-The following features have been **completed** since the initial improvements:
-
-1. ✅ **Authentication & Authorization**
-   - JWT-based auth with token refresh
-   - User registration/login with bcrypt password hashing
-   - Protected endpoints with role-based access (user/admin)
-
-2. ✅ **Comments System**
-   - Full CRUD operations
-   - User attribution
-   - Timestamps
-
-3. ✅ **Social Features**
-   - Like/dislike for videos
-   - Channel subscriptions
-   - Notification system with real-time WebSocket support
-
-4. ✅ **Content Management**
-   - Video upload with multipart form handling
-   - Thumbnail upload with format/size validation
-   - Video deletion with file cleanup
-
-5. ✅ **Analytics**
-   - Watch history tracking
-   - Trending and popular videos
-   - Video analytics (engagement metrics, like ratio)
-   - Video recommendations by category
-
-6. ✅ **UI Enhancements**
-   - Dark mode with theme persistence
-   - Video categories and filtering
-   - Playlists with video ordering
-   - Enhanced search with filters (duration, date, sorting)
-
-7. ✅ **Infrastructure**
-   - Microservices architecture with API gateway
-   - HTTPS support with TLS configuration
-   - Security headers middleware
-   - Subscription plans (Free, Basic, Premium, Enterprise)
-   - Swagger/OpenAPI documentation
-   - Database migrations
-
-Future enhancements could include:
-
-1. **Real-time Features**
-   - Live streaming support
-   - Real-time chat during streams
-
-2. **Content Discovery**
-   - Machine learning-based recommendations
-   - Personalized feed
-
-3. **Monetization**
-   - Ad integration
-   - Creator revenue sharing
-
-4. **Performance**
-   - CDN integration for video delivery
-   - Redis caching for frequently accessed data
-
-## Support
-
-- **Issues**: Use GitHub Issues for bugs
-- **Documentation**: See README.md, API.md, CONTRIBUTING.md
-- **Setup Help**: Run `./dev-setup.sh` or `make help`
-
-## Conclusion
-
-This YouTube clone is now:
-- ✅ Production-ready
-- ✅ Well-tested
-- ✅ Properly documented
-- ✅ Easy to deploy
-- ✅ Developer-friendly
-- ✅ Performance-optimized
-- ✅ Security-hardened
-
-All improvements maintain backward compatibility while adding significant value for both developers and end users.

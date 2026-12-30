@@ -52,12 +52,11 @@ This YouTube Clone uses a microservices architecture with 7 independent services
 - **Note**: Calls Video Service to enrich history entries with video details
 
 ### 6. Notification Service (Port 8086)
-- **Purpose**: Manage user notifications with real-time delivery
+- **Purpose**: Manage user notifications
 - **Responsibilities**:
   - Create and store notifications
   - Mark notifications as read
   - Unread notification count
-  - WebSocket endpoint for real-time push
 - **Database**: notification_service_db
 - **Technology**: Go, PostgreSQL
 
@@ -72,7 +71,7 @@ This YouTube Clone uses a microservices architecture with 7 independent services
   - Batch reporting and analytics
   - Integration with all Go services via HTTP
 - **Database**: admin_service_db
-- **Technology**: PHP 8.2+, Symfony
+- **Technology**: PHP 8.4, Symfony
 - **Note**: Schema is auto-applied from `services/admin-service/config/schema.sql` on first start
 
 ## Quick Start
@@ -81,19 +80,19 @@ This YouTube Clone uses a microservices architecture with 7 independent services
 
 ```bash
 # Start all services
-docker compose -f docker-compose.microservices.yml up -d
+docker compose up -d
 
 # View logs for all services
-docker compose -f docker-compose.microservices.yml logs -f
+docker compose logs -f
 
 # View logs for a specific service
-docker compose -f docker-compose.microservices.yml logs -f video-service
+docker compose logs -f video-service
 
 # Stop all services
-docker compose -f docker-compose.microservices.yml down
+docker compose down
 
 # Rebuild and restart
-docker compose -f docker-compose.microservices.yml up -d --build
+docker compose up -d --build
 ```
 
 ### Service Health Checks
@@ -148,7 +147,7 @@ When tracking watch history:
 
 Each service owns its database and schema:
 
-- **video_service_db**: videos table
+- **video_service_db**: videos, playlists and transcoding tables
 - **user_service_db**: users table
 - **comment_service_db**: comments table
 - **history_service_db**: watch_history table
@@ -168,7 +167,7 @@ See [DATABASE.md](DATABASE.md) for full schemas.
 
 ## Migration from Monolithic
 
-The original monolithic backend is still available in the `backend/` directory for reference. To migrate:
+The original monolithic backend was in `backend/` and has been removed. It is still in the git history. To migrate old data:
 
 1. Data would need to be migrated from `youtube_clone` into the six separate service databases
 2. Ensure all client requests go through the API Gateway endpoints
@@ -178,11 +177,11 @@ The original monolithic backend is still available in the `backend/` directory f
 ### Service won't start
 - Check if the database is ready (healthcheck)
 - Check environment variables are set correctly
-- View logs: `docker compose -f docker-compose.microservices.yml logs <service-name>`
+- View logs: `docker compose logs <service-name>`
 
 ### Can't connect to service
-- Ensure all services are running: `docker compose -f docker-compose.microservices.yml ps`
-- Check port mappings in docker-compose.microservices.yml
+- Ensure all services are running: `docker compose ps`
+- Check port mappings in docker-compose.yml
 - Verify network connectivity between containers
 
 ### Database connection issues
@@ -196,7 +195,7 @@ To develop a single service:
 
 ```bash
 # Start only required databases
-docker compose -f docker-compose.microservices.yml up -d video-db
+docker compose up -d video-db
 
 # Run service locally
 cd services/video-service

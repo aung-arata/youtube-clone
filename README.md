@@ -34,7 +34,7 @@ See [MICROSERVICES.md](MICROSERVICES.md) for details on each service.
 ```bash
 git clone https://github.com/aung-arata/youtube-clone.git
 cd youtube-clone
-cp .env.example .env   # set POSTGRES_PASSWORD
+cp .env.example .env   # set POSTGRES_PASSWORD and JWT_SECRET
 docker compose up -d
 ```
 
@@ -54,17 +54,20 @@ docker compose up -d
 - Video upload with drag-and-drop, thumbnail preview, and real-time progress
 - Video playback with view count (deduplicated per session — no inflating on reload)
 - Comments with nested replies (one level, YouTube-style `@mention` prefill)
-- User auth (JWT), channel profiles, watch history
-- Notification system, playlist management
-- Admin panel (PHP/Symfony)
+- User auth (JWT), profiles, watch history
+- Search and category filters
+- Notifications, subscriptions and playlists (some parts are API only so far)
+- Admin service (PHP/Symfony) with a JSON API, no pages yet
+
+This is a learning project and is not ready for production. [ROADMAP.md](ROADMAP.md) lists what works and what is missing.
 
 ## Tech Stack
 
 | Layer | Technology |
 |-------|-----------|
 | Frontend | React, Tailwind CSS, Vite, Nginx |
-| Backend (services) | Go 1.21+, Gorilla Mux |
-| Backend (admin) | PHP 8.2+, Symfony |
+| Backend (services) | Go 1.26, Gorilla Mux |
+| Backend (admin) | PHP 8.4, Symfony |
 | Database | PostgreSQL 15 (one per service) |
 | Infrastructure | Docker, Docker Compose |
 
