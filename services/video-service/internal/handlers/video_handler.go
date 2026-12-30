@@ -203,7 +203,8 @@ func (h *VideoHandler) GetVideo(w http.ResponseWriter, r *http.Request) {
 	viewerID, isAdmin := viewer(r)
 	query := `
 		SELECT id, user_id, title, description, url, thumbnail, channel_name,
-		       channel_avatar, visibility, processing_status, views, likes, dislikes, category, duration, uploaded_at, created_at, updated_at
+		       channel_avatar, visibility, processing_status, views, likes, dislikes, category, duration, uploaded_at, created_at, updated_at,
+		       COALESCE((SELECT reaction FROM video_reactions WHERE video_id = videos.id AND video_reactions.user_id = $2), '')
 		FROM videos
 		WHERE id = $1 AND (visibility <> 'private' OR user_id = $2 OR $3)
 	`
@@ -212,7 +213,7 @@ func (h *VideoHandler) GetVideo(w http.ResponseWriter, r *http.Request) {
 	var userID sql.NullInt64
 	err = h.db.QueryRowContext(r.Context(), query, id, viewerID, isAdmin).Scan(&v.ID, &userID, &v.Title, &v.Description, &v.URL,
 		&v.Thumbnail, &v.ChannelName, &v.ChannelAvatar, &v.Visibility, &v.ProcessingStatus, &v.Views, &v.Likes, &v.Dislikes, &v.Category, &v.Duration,
-		&v.UploadedAt, &v.CreatedAt, &v.UpdatedAt)
+		&v.UploadedAt, &v.CreatedAt, &v.UpdatedAt, &v.MyReaction)
 	if userID.Valid {
 		userIDInt := int(userID.Int64)
 		v.UserID = &userIDInt
@@ -306,66 +307,6 @@ func (h *VideoHandler) IncrementViews(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]int{"views": views})
-}
-
-// LikeVideo increments the like count for a video
-func (h *VideoHandler) LikeVideo(w http.ResponseWriter, r *http.Request) {
-	vars := mux.Vars(r)
-	id, err := strconv.Atoi(vars["id"])
-	if err != nil {
-		http.Error(w, "Invalid video ID", http.StatusBadRequest)
-		return
-	}
-
-	query := `
-		UPDATE videos 
-		SET likes = likes + 1, updated_at = CURRENT_TIMESTAMP
-		WHERE id = $1
-		RETURNING likes
-	`
-
-	var likes int
-	err = h.db.QueryRowContext(r.Context(), query, id).Scan(&likes)
-	if err == sql.ErrNoRows {
-		http.Error(w, "Video not found", http.StatusNotFound)
-		return
-	} else if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]int{"likes": likes})
-}
-
-// DislikeVideo increments the dislike count for a video
-func (h *VideoHandler) DislikeVideo(w http.ResponseWriter, r *http.Request) {
-	vars := mux.Vars(r)
-	id, err := strconv.Atoi(vars["id"])
-	if err != nil {
-		http.Error(w, "Invalid video ID", http.StatusBadRequest)
-		return
-	}
-
-	query := `
-		UPDATE videos 
-		SET dislikes = dislikes + 1, updated_at = CURRENT_TIMESTAMP
-		WHERE id = $1
-		RETURNING dislikes
-	`
-
-	var dislikes int
-	err = h.db.QueryRowContext(r.Context(), query, id).Scan(&dislikes)
-	if err == sql.ErrNoRows {
-		http.Error(w, "Video not found", http.StatusNotFound)
-		return
-	} else if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]int{"dislikes": dislikes})
 }
 
 // GetCategories returns all unique video categories

@@ -13,8 +13,8 @@ Send the token from `POST /auth/login` or `POST /auth/signup` as `Authorization:
 
 | Who | Can call |
 |-----|----------|
-| Anyone | Read public and unlisted videos, comments, playlists, plans and profiles; count views; like and dislike |
-| Signed in | Upload and add videos, comment and reply |
+| Anyone | Read public and unlisted videos, comments, playlists, plans and profiles; count views |
+| Signed in | Upload and add videos, comment and reply, like and dislike |
 | Owner only | Edit their comments, playlists and videos; delete their playlists and videos; read and change their history, subscriptions and notifications; read their plan |
 | Owner or admin | Delete a comment, open a private video, see the email address on a profile |
 | Admin only | `POST /users`, creating, changing and deleting plans, `PUT /users/{userId}/plan`, `POST /notifications` |
@@ -239,54 +239,44 @@ curl -X POST http://localhost:8080/api/videos/1/views
 ---
 
 #### POST /videos/{id}/like
-Increment the like count for a video.
+Like a video. Each user has one reaction per video: a like replaces their dislike, and liking twice counts once.
 
 **Path Parameters:**
 - `id` (required): Video ID
 
 **Example Request:**
 ```bash
-curl -X POST http://localhost:8080/api/videos/1/like
+curl -X POST http://localhost:8080/api/videos/1/like \
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 **Response:**
 ```json
 {
-  "likes": 1
+  "likes": 1,
+  "dislikes": 0,
+  "my_reaction": "like"
 }
 ```
 
+`GET /videos/{id}` also returns `my_reaction` to a signed-in caller who has reacted.
+
 **Status Codes:**
-- `200 OK` - Likes incremented successfully
+- `200 OK` - Reaction stored
 - `400 Bad Request` - Invalid video ID
+- `401 Unauthorized` - Not signed in
 - `404 Not Found` - Video not found
 - `500 Internal Server Error` - Database error
 
 ---
 
 #### POST /videos/{id}/dislike
-Increment the dislike count for a video.
+Dislike a video. Works like `POST /videos/{id}/like`, with the same response.
 
-**Path Parameters:**
-- `id` (required): Video ID
+---
 
-**Example Request:**
-```bash
-curl -X POST http://localhost:8080/api/videos/1/dislike
-```
-
-**Response:**
-```json
-{
-  "dislikes": 1
-}
-```
-
-**Status Codes:**
-- `200 OK` - Dislikes incremented successfully
-- `400 Bad Request` - Invalid video ID
-- `404 Not Found` - Video not found
-- `500 Internal Server Error` - Database error
+#### DELETE /videos/{id}/reaction
+Take back your like or dislike. The response and status codes are the same as for a like, with an empty `my_reaction`.
 
 ---
 

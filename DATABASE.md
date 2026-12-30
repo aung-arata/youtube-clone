@@ -35,7 +35,9 @@ CREATE INDEX idx_videos_uploaded_at  ON videos (uploaded_at DESC);
 CREATE INDEX idx_videos_category     ON videos (category);
 ```
 
-Other tables: `playlists`, `playlist_videos`, `video_qualities`, `transcoding_jobs`.
+Other tables: `playlists`, `playlist_videos`, `video_qualities`, `transcoding_jobs`, `video_reactions`.
+
+`video_reactions` has the primary key `(video_id, user_id)`, so a user has at most one like or dislike per video. `videos.likes` and `videos.dislikes` are updated in the same transaction. They can be higher than the number of rows, because they include clicks from before the table existed.
 
 ## User Service — `user_service_db`
 

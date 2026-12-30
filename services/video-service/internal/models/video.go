@@ -16,6 +16,7 @@ type Video struct {
 	Views            int       `json:"views"`
 	Likes            int       `json:"likes"`
 	Dislikes         int       `json:"dislikes"`
+	MyReaction       string    `json:"my_reaction,omitempty"` // "like" or "dislike", only when the caller is signed in
 	Category         string    `json:"category"`
 	Duration         string    `json:"duration"`
 	UploadedAt       time.Time `json:"uploaded_at"`
