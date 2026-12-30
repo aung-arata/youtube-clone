@@ -73,7 +73,7 @@ func newRouter(db *sql.DB) *mux.Router {
 	userHandler := handlers.NewUserHandler(db)
 	r.Handle("/users", middleware.RequireAdmin(userHandler.CreateUser)).Methods("POST")
 	r.Handle("/users/{id}", middleware.OptionalAuthMiddleware(http.HandlerFunc(userHandler.GetUser))).Methods("GET")
-	r.HandleFunc("/users/{id}", userHandler.UpdateUser).Methods("PUT")
+	r.Handle("/users/{id}", middleware.RequireSelf("id", userHandler.UpdateUser)).Methods("PUT")
 
 	// Plan routes
 	planHandler := handlers.NewPlanHandler(db)

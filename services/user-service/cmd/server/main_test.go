@@ -139,3 +139,24 @@ func TestUsers_EmailIsOnlyShownToItsOwner(t *testing.T) {
 		{"owner subscribes", "POST", "/users/1/subscriptions", `{"channel_name":"c"}`, token(t, 1, "user"), 201},
 	})
 }
+
+func TestUsers_OnlyTheOwnerCanUpdateTheProfile(t *testing.T) {
+	r := newRouter(newTestDB(t))
+	for _, name := range []string{"ann", "bob"} {
+		body := fmt.Sprintf(`{"username":%q,"email":"%s@example.com","password":"secret1"}`, name, name)
+		if rr := call(r, "POST", "/auth/signup", body, ""); rr.Code != 201 {
+			t.Fatalf("signup: got %d %s", rr.Code, rr.Body)
+		}
+	}
+	update := `{"username":"anna","email":"anna@example.com","avatar":""}`
+	owner := token(t, 1, "user")
+	runSteps(t, r, []step{
+		{"signed out", "PUT", "/users/1", update, "", 401},
+		{"other", "PUT", "/users/1", update, token(t, 2, "user"), 403},
+		{"owner", "PUT", "/users/1", update, owner, 200},
+		{"email already taken", "PUT", "/users/1", `{"username":"anna","email":"bob@example.com"}`, owner, 409},
+	})
+	if rr := call(r, "GET", "/users/1", "", owner); !strings.Contains(rr.Body.String(), `"username":"anna"`) {
+		t.Errorf("profile was not saved: %s", rr.Body)
+	}
+}
