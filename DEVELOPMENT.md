@@ -13,7 +13,6 @@ youtube-clone/
 │   ├── history-service/        # Go — watch history
 │   ├── notification-service/   # Go — notifications, WebSocket
 │   └── admin-service/          # PHP (Symfony) — admin dashboard, CMS, reports
-├── backend/                    # Deprecated monolith (reference only)
 └── docker-compose.yml          # Full microservices stack
 ```
 
@@ -25,7 +24,6 @@ npm run dev       # Dev server (http://localhost:5173)
 npm run build     # Production build → dist/
 npm run preview   # Preview production build
 npm run test      # Run component tests (Vitest)
-npm run lint      # ESLint
 ```
 
 ## Go Services
@@ -49,11 +47,11 @@ go build -o <name> cmd/server/main.go  # Build binary
 | Service | Port | DB | Extra env |
 |---------|------|----|-----------|
 | api-gateway | 8080 | — | `*_SERVICE_URL` vars |
-| video-service | 8081 | video_service_db | — |
-| user-service | 8082 | user_service_db | — |
-| comment-service | 8083 | comment_service_db | — |
-| history-service | 8084 | history_service_db | `VIDEO_SERVICE_URL` |
-| notification-service | 8086 | notification_service_db | — |
+| video-service | 8081 | video_service_db | `JWT_SECRET` |
+| user-service | 8082 | user_service_db | `JWT_SECRET` |
+| comment-service | 8083 | comment_service_db | `JWT_SECRET` |
+| history-service | 8084 | history_service_db | `JWT_SECRET`, `VIDEO_SERVICE_URL` |
+| notification-service | 8086 | notification_service_db | `JWT_SECRET` |
 
 See [ENVIRONMENT.md](ENVIRONMENT.md) for all env var details.
 
@@ -92,6 +90,11 @@ cd services/video-service
 go test -cover ./...
 ```
 
+Some tests need a real PostgreSQL, and those of the video service FFmpeg too. They skip themselves unless `TEST_DATABASE_URL` is set. Each test creates its own database or schema and drops it afterwards:
+```bash
+export TEST_DATABASE_URL='postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable'
+```
+
 ### Frontend
 ```bash
 cd frontend
@@ -103,17 +106,16 @@ npm run test -- --watch  # Watch mode
 ```bash
 # Go — run inside each service directory
 golangci-lint run
-
-# Frontend
-cd frontend && npm run lint
 ```
 
 ## CI/CD
 
 GitHub Actions runs on every pull request:
-- Go tests and linting for all services
-- Frontend component tests
-- Docker image builds
+
+- Tests and a build for each Go service that changed
+- Frontend tests and build when the frontend changed
+
+Docker images are built after a push to `main`.
 
 Workflow files are in `.github/workflows/`.
 
