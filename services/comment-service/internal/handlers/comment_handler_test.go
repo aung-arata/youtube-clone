@@ -92,18 +92,18 @@ func TestCreateComment_EmptyContent(t *testing.T) {
 	}
 }
 
-func TestCreateComment_MissingUserID(t *testing.T) {
+func TestCreateComment_IgnoresUserIDFromBody(t *testing.T) {
 	h := newCommentHandler()
 	router := newTestRouter(http.MethodPost, "/videos/{videoId}/comments", h.CreateComment)
 
-	body, _ := json.Marshal(map[string]interface{}{"content": "hello", "user_id": 0})
+	body, _ := json.Marshal(map[string]interface{}{"content": "hello", "user_id": 5})
 	req := httptest.NewRequest(http.MethodPost, "/videos/1/comments", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rr := httptest.NewRecorder()
 	router.ServeHTTP(rr, req)
 
-	if rr.Code != http.StatusBadRequest {
-		t.Errorf("expected 400 for zero user_id, got %d", rr.Code)
+	if rr.Code != http.StatusUnauthorized {
+		t.Errorf("expected 401 when nobody is signed in, got %d", rr.Code)
 	}
 }
 

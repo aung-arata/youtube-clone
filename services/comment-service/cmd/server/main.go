@@ -2,16 +2,18 @@ package main
 
 import (
 	"context"
-	"os/signal"
-	"syscall"
-	"time"
+	"database/sql"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/aung-arata/youtube-clone/services/comment-service/internal/database"
 	"github.com/aung-arata/youtube-clone/services/comment-service/internal/handlers"
+	"github.com/aung-arata/youtube-clone/services/comment-service/internal/middleware"
 	"github.com/gorilla/mux"
 )
 
@@ -23,25 +25,7 @@ func main() {
 	}
 	defer db.Close()
 
-	// Create router
-	r := mux.NewRouter()
-
-	// Comment routes
-	commentHandler := handlers.NewCommentHandler(db)
-	r.HandleFunc("/videos/{videoId}/comments", commentHandler.GetComments).Methods("GET")
-	r.HandleFunc("/videos/{videoId}/comments", commentHandler.CreateComment).Methods("POST")
-	r.HandleFunc("/videos/{videoId}/comments/{commentId}/replies", commentHandler.GetReplies).Methods("GET")
-	r.HandleFunc("/videos/{videoId}/comments/{commentId}/replies", commentHandler.CreateReply).Methods("POST")
-	r.HandleFunc("/comments/{id}", commentHandler.GetComment).Methods("GET")
-	r.HandleFunc("/comments/{id}", commentHandler.UpdateComment).Methods("PUT")
-	r.HandleFunc("/comments/{id}", commentHandler.DeleteComment).Methods("DELETE")
-	
-	// Health check
-	r.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		w.Write([]byte(`{"status":"ok","service":"comment-service"}`))
-	}).Methods("GET")
+	r := newRouter(db)
 
 	// Get port from environment or use default
 	port := os.Getenv("PORT")
@@ -68,4 +52,28 @@ func main() {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		log.Printf("Server shutdown error: %v", err)
 	}
+}
+
+// newRouter wires every route to its handler and access rule.
+func newRouter(db *sql.DB) *mux.Router {
+	r := mux.NewRouter()
+
+	// Comment routes
+	commentHandler := handlers.NewCommentHandler(db)
+	r.HandleFunc("/videos/{videoId}/comments", commentHandler.GetComments).Methods("GET")
+	r.Handle("/videos/{videoId}/comments", middleware.RequireLogin(commentHandler.CreateComment)).Methods("POST")
+	r.HandleFunc("/videos/{videoId}/comments/{commentId}/replies", commentHandler.GetReplies).Methods("GET")
+	r.Handle("/videos/{videoId}/comments/{commentId}/replies", middleware.RequireLogin(commentHandler.CreateReply)).Methods("POST")
+	r.HandleFunc("/comments/{id}", commentHandler.GetComment).Methods("GET")
+	r.Handle("/comments/{id}", middleware.RequireLogin(commentHandler.UpdateComment)).Methods("PUT")
+	r.Handle("/comments/{id}", middleware.RequireLogin(commentHandler.DeleteComment)).Methods("DELETE")
+
+	// Health check
+	r.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(`{"status":"ok","service":"comment-service"}`))
+	}).Methods("GET")
+
+	return r
 }

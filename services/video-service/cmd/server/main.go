@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"log"
 	"net/http"
@@ -47,51 +48,8 @@ func main() {
 	transcodingService := transcoding.NewTranscodingService(db, transcodingOutputDir, maxConcurrent, uploadBaseDir)
 	defer transcodingService.Shutdown()
 
-	// Create router
-	r := mux.NewRouter()
-
-	// Serve uploaded files
-	r.PathPrefix("/uploads/").Handler(http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads"))))
-
-	// Upload routes (protected)
 	uploadHandler := handlers.NewUploadHandler(db, fileStorage, transcodingService, uploadBaseDir)
-	protectedUpload := r.PathPrefix("/upload").Subrouter()
-	protectedUpload.Use(middleware.AuthMiddleware)
-	protectedUpload.HandleFunc("/video", uploadHandler.UploadVideo).Methods("POST")
-	protectedUpload.HandleFunc("/video/{id}/status", uploadHandler.GetTranscodingStatus).Methods("GET")
-	protectedUpload.HandleFunc("/video/{id}/metadata", uploadHandler.UpdateMetadata).Methods("PATCH")
-	protectedUpload.HandleFunc("/video/{id}", uploadHandler.DeleteVideo).Methods("DELETE")
-
-	// Video routes
-	videoHandler := handlers.NewVideoHandler(db)
-	r.HandleFunc("/videos", videoHandler.GetVideos).Methods("GET")
-	r.HandleFunc("/videos/categories", videoHandler.GetCategories).Methods("GET")
-	r.HandleFunc("/videos/trending", videoHandler.GetTrendingVideos).Methods("GET")
-	r.HandleFunc("/videos/popular", videoHandler.GetPopularVideos).Methods("GET")
-	r.HandleFunc("/videos/{id}", videoHandler.GetVideo).Methods("GET")
-	r.HandleFunc("/videos/{id}/recommendations", videoHandler.GetRecommendations).Methods("GET")
-	r.HandleFunc("/videos/{id}/analytics", videoHandler.GetVideoAnalytics).Methods("GET")
-	r.HandleFunc("/videos", videoHandler.CreateVideo).Methods("POST")
-	r.HandleFunc("/videos/{id}/views", videoHandler.IncrementViews).Methods("POST")
-	r.HandleFunc("/videos/{id}/like", videoHandler.LikeVideo).Methods("POST")
-	r.HandleFunc("/videos/{id}/dislike", videoHandler.DislikeVideo).Methods("POST")
-
-	// Playlist routes
-	playlistHandler := handlers.NewPlaylistHandler(db)
-	r.HandleFunc("/users/{userId}/playlists", playlistHandler.GetUserPlaylists).Methods("GET")
-	r.HandleFunc("/users/{userId}/playlists", playlistHandler.CreatePlaylist).Methods("POST")
-	r.HandleFunc("/playlists/{id}", playlistHandler.GetPlaylist).Methods("GET")
-	r.HandleFunc("/playlists/{id}", playlistHandler.UpdatePlaylist).Methods("PUT")
-	r.HandleFunc("/playlists/{id}", playlistHandler.DeletePlaylist).Methods("DELETE")
-	r.HandleFunc("/playlists/{id}/videos", playlistHandler.AddVideoToPlaylist).Methods("POST")
-	r.HandleFunc("/playlists/{id}/videos/{videoId}", playlistHandler.RemoveVideoFromPlaylist).Methods("DELETE")
-
-	// Health check
-	r.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		w.Write([]byte(`{"status":"ok","service":"video-service"}`))
-	}).Methods("GET")
+	r := newRouter(db, uploadHandler, uploadBaseDir)
 
 	// Get port from environment or use default
 	port := os.Getenv("PORT")
@@ -118,4 +76,53 @@ func main() {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		log.Printf("Server shutdown error: %v", err)
 	}
+}
+
+// newRouter wires every route to its handler and access rule.
+func newRouter(db *sql.DB, uploadHandler *handlers.UploadHandler, uploadBaseDir string) *mux.Router {
+	r := mux.NewRouter()
+
+	// Serve uploaded files
+	r.PathPrefix("/uploads/").Handler(http.StripPrefix("/uploads/", http.FileServer(storage.FilesOnly(http.Dir(uploadBaseDir)))))
+
+	// Upload routes (protected)
+	protectedUpload := r.PathPrefix("/upload").Subrouter()
+	protectedUpload.Use(middleware.AuthMiddleware)
+	protectedUpload.HandleFunc("/video", uploadHandler.UploadVideo).Methods("POST")
+	protectedUpload.HandleFunc("/video/{id}/status", uploadHandler.GetTranscodingStatus).Methods("GET")
+	protectedUpload.HandleFunc("/video/{id}/metadata", uploadHandler.UpdateMetadata).Methods("PATCH")
+	protectedUpload.HandleFunc("/video/{id}", uploadHandler.DeleteVideo).Methods("DELETE")
+
+	// Video routes
+	videoHandler := handlers.NewVideoHandler(db)
+	r.HandleFunc("/videos", videoHandler.GetVideos).Methods("GET")
+	r.HandleFunc("/videos/categories", videoHandler.GetCategories).Methods("GET")
+	r.HandleFunc("/videos/trending", videoHandler.GetTrendingVideos).Methods("GET")
+	r.HandleFunc("/videos/popular", videoHandler.GetPopularVideos).Methods("GET")
+	r.Handle("/videos/{id}", middleware.OptionalAuthMiddleware(http.HandlerFunc(videoHandler.GetVideo))).Methods("GET")
+	r.Handle("/videos/{id}/recommendations", middleware.OptionalAuthMiddleware(http.HandlerFunc(videoHandler.GetRecommendations))).Methods("GET")
+	r.Handle("/videos/{id}/analytics", middleware.OptionalAuthMiddleware(http.HandlerFunc(videoHandler.GetVideoAnalytics))).Methods("GET")
+	r.Handle("/videos", middleware.RequireLogin(videoHandler.CreateVideo)).Methods("POST")
+	r.HandleFunc("/videos/{id}/views", videoHandler.IncrementViews).Methods("POST")
+	r.HandleFunc("/videos/{id}/like", videoHandler.LikeVideo).Methods("POST")
+	r.HandleFunc("/videos/{id}/dislike", videoHandler.DislikeVideo).Methods("POST")
+
+	// Playlist routes
+	playlistHandler := handlers.NewPlaylistHandler(db)
+	r.HandleFunc("/users/{userId}/playlists", playlistHandler.GetUserPlaylists).Methods("GET")
+	r.Handle("/users/{userId}/playlists", middleware.RequireSelf("userId", playlistHandler.CreatePlaylist)).Methods("POST")
+	r.Handle("/playlists/{id}", middleware.OptionalAuthMiddleware(http.HandlerFunc(playlistHandler.GetPlaylist))).Methods("GET")
+	r.Handle("/playlists/{id}", middleware.RequireLogin(playlistHandler.UpdatePlaylist)).Methods("PUT")
+	r.Handle("/playlists/{id}", middleware.RequireLogin(playlistHandler.DeletePlaylist)).Methods("DELETE")
+	r.Handle("/playlists/{id}/videos", middleware.RequireLogin(playlistHandler.AddVideoToPlaylist)).Methods("POST")
+	r.Handle("/playlists/{id}/videos/{videoId}", middleware.RequireLogin(playlistHandler.RemoveVideoFromPlaylist)).Methods("DELETE")
+
+	// Health check
+	r.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(`{"status":"ok","service":"video-service"}`))
+	}).Methods("GET")
+
+	return r
 }
