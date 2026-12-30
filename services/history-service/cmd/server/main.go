@@ -2,16 +2,18 @@ package main
 
 import (
 	"context"
-	"os/signal"
-	"syscall"
-	"time"
+	"database/sql"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/aung-arata/youtube-clone/services/history-service/internal/database"
 	"github.com/aung-arata/youtube-clone/services/history-service/internal/handlers"
+	"github.com/aung-arata/youtube-clone/services/history-service/internal/middleware"
 	"github.com/gorilla/mux"
 )
 
@@ -23,20 +25,7 @@ func main() {
 	}
 	defer db.Close()
 
-	// Create router
-	r := mux.NewRouter()
-
-	// History routes
-	historyHandler := handlers.NewHistoryHandler(db)
-	r.HandleFunc("/users/{userId}/history", historyHandler.AddToHistory).Methods("POST")
-	r.HandleFunc("/users/{userId}/history", historyHandler.GetHistory).Methods("GET")
-	
-	// Health check
-	r.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		w.Write([]byte(`{"status":"ok","service":"history-service"}`))
-	}).Methods("GET")
+	r := newRouter(db)
 
 	// Get port from environment or use default
 	port := os.Getenv("PORT")
@@ -63,4 +52,23 @@ func main() {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		log.Printf("Server shutdown error: %v", err)
 	}
+}
+
+// newRouter wires every route to its handler and access rule.
+func newRouter(db *sql.DB) *mux.Router {
+	r := mux.NewRouter()
+
+	// History routes
+	historyHandler := handlers.NewHistoryHandler(db)
+	r.Handle("/users/{userId}/history", middleware.RequireSelf("userId", historyHandler.AddToHistory)).Methods("POST")
+	r.Handle("/users/{userId}/history", middleware.RequireSelf("userId", historyHandler.GetHistory)).Methods("GET")
+
+	// Health check
+	r.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(`{"status":"ok","service":"history-service"}`))
+	}).Methods("GET")
+
+	return r
 }

@@ -46,6 +46,11 @@ func (h *UserHandler) GetUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Profiles are public, email addresses are not.
+	if callerID, ok := middleware.UserID(r.Context()); (!ok || callerID != u.ID) && !middleware.IsAdmin(r.Context()) {
+		u.Email = ""
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(u)
 }

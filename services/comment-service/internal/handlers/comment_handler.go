@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/aung-arata/youtube-clone/services/comment-service/internal/middleware"
 	"github.com/aung-arata/youtube-clone/services/comment-service/internal/models"
 	"github.com/gorilla/mux"
 )
@@ -17,6 +18,43 @@ type CommentHandler struct {
 
 func NewCommentHandler(db *sql.DB) *CommentHandler {
 	return &CommentHandler{db: db}
+}
+
+// setAuthor makes the signed-in caller the author of a comment, whatever the
+// request body says. It returns false when nobody is signed in.
+func setAuthor(r *http.Request, c *models.Comment) bool {
+	userID, ok := middleware.UserID(r.Context())
+	if !ok {
+		return false
+	}
+	c.UserID = userID
+	c.Username, _ = r.Context().Value(middleware.UsernameKey).(string)
+	return true
+}
+
+// authorize checks that the caller wrote the comment, or is an admin when
+// allowAdmin is set. When the check fails it writes the response and returns
+// false.
+func (h *CommentHandler) authorize(w http.ResponseWriter, r *http.Request, commentID int, allowAdmin bool) bool {
+	userID, ok := middleware.UserID(r.Context())
+	if !ok {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return false
+	}
+	var authorID int
+	err := h.db.QueryRowContext(r.Context(), `SELECT user_id FROM comments WHERE id = $1`, commentID).Scan(&authorID)
+	if err == sql.ErrNoRows {
+		http.Error(w, "Comment not found", http.StatusNotFound)
+		return false
+	} else if err != nil {
+		http.Error(w, "Database error", http.StatusInternalServerError)
+		return false
+	}
+	if authorID != userID && !(allowAdmin && middleware.IsAdmin(r.Context())) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return false
+	}
+	return true
 }
 
 // GetComments returns all top-level comments for a specific video (with reply counts)
@@ -117,8 +155,8 @@ func (h *CommentHandler) CreateComment(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Content is required", http.StatusBadRequest)
 		return
 	}
-	if c.UserID <= 0 {
-		http.Error(w, "User ID is required", http.StatusBadRequest)
+	if !setAuthor(r, &c) {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
 
@@ -160,6 +198,10 @@ func (h *CommentHandler) UpdateComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !h.authorize(w, r, id, false) {
+		return
+	}
+
 	query := `
 		UPDATE comments 
 		SET content = $1, updated_at = CURRENT_TIMESTAMP
@@ -187,6 +229,10 @@ func (h *CommentHandler) DeleteComment(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.Atoi(vars["id"])
 	if err != nil {
 		http.Error(w, "Invalid comment ID", http.StatusBadRequest)
+		return
+	}
+
+	if !h.authorize(w, r, id, true) {
 		return
 	}
 
@@ -281,8 +327,8 @@ func (h *CommentHandler) CreateReply(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Content is required", http.StatusBadRequest)
 		return
 	}
-	if c.UserID <= 0 {
-		http.Error(w, "User ID is required", http.StatusBadRequest)
+	if !setAuthor(r, &c) {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
 

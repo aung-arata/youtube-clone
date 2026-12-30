@@ -5,14 +5,16 @@ import { useAuth } from '../contexts/AuthContext'
 function Header({ onMenuClick, onSearch, darkMode, onToggleDarkMode }) {
   const [searchQuery, setSearchQuery] = useState('')
   const [notificationCount, setNotificationCount] = useState(0)
-  const { user, logout } = useAuth()
+  const { user, token, logout } = useAuth()
   const navigate = useNavigate()
 
   const fetchNotificationCount = useCallback(async () => {
     if (!user) return
     try {
       const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8080'
-      const response = await fetch(`${apiUrl}/api/users/${user.id}/notifications/unread-count`)
+      const response = await fetch(`${apiUrl}/api/users/${user.id}/notifications/unread-count`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
       if (response.ok) {
         const data = await response.json()
         setNotificationCount(data.unread_count || 0)
@@ -20,7 +22,7 @@ function Header({ onMenuClick, onSearch, darkMode, onToggleDarkMode }) {
     } catch {
       // Silently fail
     }
-  }, [user])
+  }, [user, token])
 
   useEffect(() => {
     fetchNotificationCount()
