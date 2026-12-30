@@ -46,10 +46,11 @@ Each mark was checked against the code on 31 December 2026.
 
 ## Phase 5 — User Experience 🚧
 - ✅ Comments and replies
-- 🚧 Like and dislike count every click, signed in or not. Planned: one per user
-- ⬜ Subscribe button on the video page (the API is ready)
-- ⬜ Create playlists and add videos to them in the frontend (the API is ready)
-- ⬜ Avatar upload (a link to an image works)
+- ✅ One like or dislike per user
+- ✅ Subscribe button on the video page
+- ✅ Create playlists, and add and remove videos from the video page
+- ⬜ Rename and delete playlists in the frontend (the API is ready)
+- ✅ Avatar upload
 - ⬜ Sign-ins that last longer than 24 hours
 - ⬜ Real-time notifications: the WebSocket hub is written, but no route uses it
 
