@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
+import SaveToPlaylist from '../components/SaveToPlaylist'
 import VideoCard from '../components/VideoCard'
 
 // ── Reply thread for a single comment ────────────────────────────────────────
@@ -361,6 +362,7 @@ function VideoPage() {
               </svg>
               <span className="dark:text-gray-200">{video.dislikes || 0}</span>
             </button>
+            <SaveToPlaylist key={video.id} videoId={video.id} />
           </div>
         </div>
 

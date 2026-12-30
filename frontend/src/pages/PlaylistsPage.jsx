@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
+import CreatePlaylistForm from '../components/CreatePlaylistForm'
 
 function PlaylistsPage() {
   const { user, token } = useAuth()
   const [playlists, setPlaylists] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [creating, setCreating] = useState(false)
 
   useEffect(() => {
     if (!user) return
@@ -28,6 +30,11 @@ function PlaylistsPage() {
     } finally {
       setLoading(false)
     }
+  }
+
+  const handleCreated = (playlist) => {
+    setPlaylists((prev) => [playlist, ...prev])
+    setCreating(false)
   }
 
   if (!user) {
@@ -58,7 +65,22 @@ function PlaylistsPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-bold mb-6 dark:text-white">Playlists</h1>
+      <div className="flex items-center justify-between mb-6">
+        <h1 className="text-2xl font-bold dark:text-white">Playlists</h1>
+        {!creating && (
+          <button
+            onClick={() => setCreating(true)}
+            className="px-4 py-2 text-sm bg-blue-600 text-white rounded-full hover:bg-blue-700"
+          >
+            New playlist
+          </button>
+        )}
+      </div>
+      {creating && (
+        <div className="max-w-sm mb-6">
+          <CreatePlaylistForm onCreated={handleCreated} onCancel={() => setCreating(false)} />
+        </div>
+      )}
       {playlists.length === 0 ? (
         <div className="flex items-center justify-center h-64">
           <div className="text-lg text-gray-600 dark:text-gray-400">

@@ -120,6 +120,7 @@ func newRouter(db *sql.DB, uploadHandler *handlers.UploadHandler, uploadBaseDir 
 	r.Handle("/playlists/{id}", middleware.OptionalAuthMiddleware(http.HandlerFunc(playlistHandler.GetPlaylist))).Methods("GET")
 	r.Handle("/playlists/{id}", middleware.RequireLogin(playlistHandler.UpdatePlaylist)).Methods("PUT")
 	r.Handle("/playlists/{id}", middleware.RequireLogin(playlistHandler.DeletePlaylist)).Methods("DELETE")
+	r.Handle("/videos/{id}/playlists", middleware.RequireLogin(playlistHandler.GetPlaylistsWithVideo)).Methods("GET")
 	r.Handle("/playlists/{id}/videos", middleware.RequireLogin(playlistHandler.AddVideoToPlaylist)).Methods("POST")
 	r.Handle("/playlists/{id}/videos/{videoId}", middleware.RequireLogin(playlistHandler.RemoveVideoFromPlaylist)).Methods("DELETE")
 

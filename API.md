@@ -1082,8 +1082,35 @@ curl -X POST http://localhost:8080/api/playlists/1/videos \
 **Status Codes:**
 - `201 Created` - Video added successfully
 - `400 Bad Request` - Invalid input
+- `404 Not Found` - Playlist or video not found
 - `409 Conflict` - Video already in playlist
 - `500 Internal Server Error` - Database error
+
+---
+
+### GET /videos/{id}/playlists
+Get the IDs of your own playlists that contain a video.
+
+**Path Parameters:**
+- `id` (required): Video ID
+
+**Example Request:**
+```bash
+curl http://localhost:8080/api/videos/5/playlists \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+**Response:**
+```json
+{
+  "playlist_ids": [1, 3]
+}
+```
+
+**Status Codes:**
+- `200 OK` - Success, with an empty list when no playlist contains it
+- `400 Bad Request` - Invalid video ID
+- `401 Unauthorized` - Not signed in
 
 ---
 
