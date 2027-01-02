@@ -79,8 +79,15 @@ export function AuthProvider({ children }) {
     setUser(null)
   }
 
+  // Shows a profile change everywhere without another request. The change is
+  // dropped if its user signed out, or someone else signed in, in the meantime.
+  const updateUser = (changes) => setUser((prev) => {
+    if (!prev || (changes.id && changes.id !== prev.id)) return prev
+    return { ...prev, ...changes }
+  })
+
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, signup, logout }}>
+    <AuthContext.Provider value={{ user, token, loading, login, signup, logout, updateUser }}>
       {children}
     </AuthContext.Provider>
   )

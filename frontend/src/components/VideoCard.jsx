@@ -1,12 +1,6 @@
 import React from 'react'
 import { useNavigate } from 'react-router-dom'
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080'
-
-function resolveMediaUrl(url) {
-  if (!url) return null
-  return url.startsWith('/uploads') ? `${API_URL}/api${url}` : url
-}
+import { resolveMediaUrl } from '../utils/media'
 
 function VideoCard({ video, compact }) {
   const navigate = useNavigate()

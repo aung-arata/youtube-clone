@@ -748,6 +748,35 @@ resp, err = http.Post(
 
 ---
 
+## Avatars
+
+### POST /users/{userId}/avatar
+Upload your own avatar as `multipart/form-data`.
+
+**Form Fields:**
+- `avatar` (required): A JPEG or PNG picture, up to 5 MB and 25 megapixels. The type is read from the content, not from the file name.
+
+The middle square is stored as a 256 x 256 JPEG without metadata, and replaces the previous upload.
+
+**Example Request:**
+```bash
+curl -X POST http://localhost:8080/api/users/1/avatar \
+  -H "Authorization: Bearer $TOKEN" \
+  -F "avatar=@me.png"
+```
+
+**Response:** the user, like `GET /users/{userId}`, with the new address in `avatar`. Put `/api` in front of it to load the picture, for example `http://localhost:8080/api/uploads/avatars/1.jpg?v=1767225600000`.
+
+**Status Codes:**
+- `200 OK` - Avatar stored
+- `400 Bad Request` - No file, not a JPEG or PNG, or too many pixels
+- `401 Unauthorized` - Not signed in
+- `403 Forbidden` - Someone else's profile
+- `413 Request Entity Too Large` - File over 5 MB
+- `500 Internal Server Error` - The picture could not be stored
+
+---
+
 ## Subscriptions
 
 ### POST /users/{userId}/subscriptions

@@ -57,6 +57,11 @@ DB_NAME=user_service_db
 JWT_SECRET=$JWT_SECRET
 ```
 
+Optional — where uploaded avatars are stored (default shown):
+```env
+AVATAR_DIR=./uploads/avatars
+```
+
 ## Comment Service (port 8083)
 
 ```env

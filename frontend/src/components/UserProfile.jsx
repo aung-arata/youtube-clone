@@ -1,12 +1,18 @@
 import React, { useState, useEffect } from 'react'
 import { useAuth } from '../contexts/AuthContext'
+import Avatar from './Avatar'
+
+// Keep in sync with MaxFileSize in the user service (internal/avatar).
+const MAX_AVATAR_MB = 5
 
 function UserProfile({ userId }) {
-  const { token } = useAuth()
+  const { token, updateUser } = useAuth()
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [editing, setEditing] = useState(false)
+  const [uploadingAvatar, setUploadingAvatar] = useState(false)
+  const [avatarError, setAvatarError] = useState('')
   const [formData, setFormData] = useState({
     username: '',
     email: '',
@@ -60,9 +66,42 @@ function UserProfile({ userId }) {
       }
       const data = await response.json()
       setUser(data)
+      updateUser(data)
       setEditing(false)
     } catch (err) {
       setError(err.message)
+    }
+  }
+
+  const handleAvatarSelect = async (e) => {
+    const file = e.target.files[0]
+    e.target.value = '' // so that the same file can be picked again
+    if (!file) return
+    if (file.size > MAX_AVATAR_MB * 1024 * 1024) {
+      setAvatarError(`The picture must be ${MAX_AVATAR_MB} MB or smaller`)
+      return
+    }
+
+    setAvatarError('')
+    setUploadingAvatar(true)
+    try {
+      const body = new FormData()
+      body.append('avatar', file)
+      const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8080'
+      const response = await fetch(`${apiUrl}/api/users/${userId}/avatar`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body,
+      })
+      if (!response.ok) throw new Error((await response.text()) || 'Failed to upload the picture')
+      const data = await response.json()
+      setUser(data)
+      setFormData((prev) => ({ ...prev, avatar: data.avatar }))
+      updateUser(data)
+    } catch (err) {
+      setAvatarError(err.message)
+    } finally {
+      setUploadingAvatar(false)
     }
   }
 
@@ -90,14 +129,21 @@ function UserProfile({ userId }) {
     <div className="max-w-2xl mx-auto p-6">
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6">
         <div className="flex items-center gap-6 mb-6">
-          <img
-            src={user.avatar || `https://via.placeholder.com/100/4299E1/FFFFFF?text=${user.username.charAt(0)}`}
-            alt={user.username}
-            className="w-24 h-24 rounded-full"
-          />
+          <Avatar user={user} className="w-24 h-24 text-4xl shrink-0" />
           <div>
             <h1 className="text-2xl font-bold dark:text-white">{user.username}</h1>
             <p className="text-gray-600 dark:text-gray-400">{user.email}</p>
+            <label className="inline-block mt-2 text-sm text-blue-600 dark:text-blue-400 hover:underline cursor-pointer focus-within:underline">
+              {uploadingAvatar ? 'Uploading...' : 'Change picture'}
+              <input
+                type="file"
+                accept="image/jpeg,image/png"
+                onChange={handleAvatarSelect}
+                disabled={uploadingAvatar}
+                className="sr-only"
+              />
+            </label>
+            {avatarError && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{avatarError}</p>}
           </div>
         </div>
 
