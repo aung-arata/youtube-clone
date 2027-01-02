@@ -255,6 +255,81 @@ func TestResumeUnfinished(t *testing.T) {
 	waitForStatus(t, db, interrupted, "ready")
 }
 
+// A job is only resumed if its video points at a file in the upload directory.
+func TestResumeUnfinished_RejectsPathsOutsideUploads(t *testing.T) {
+	db := newTestDB(t)
+	root := t.TempDir()
+	uploads := filepath.Join(root, "uploads")
+
+	// A stand-in for FFmpeg that records each call and succeeds.
+	calls := filepath.Join(root, "calls")
+	fake := filepath.Join(root, "ffmpeg")
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\necho \"$@\" >> '"+calls+"'\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FFMPEG_PATH", fake)
+
+	addVideo := func(videoURL string) int {
+		var id int
+		if err := db.QueryRow(`INSERT INTO videos (title, url, channel_name) VALUES ('t', $1, 'c') RETURNING id`, videoURL).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(`INSERT INTO transcoding_jobs (video_id, target_quality, status) VALUES ($1, '360p', 'pending')`, id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	var outside []int
+	for _, videoURL := range []string{
+		"/uploads/../secret.mp4",
+		"/uploads/../uploads-old/clip.mp4", // shares a prefix with the upload directory
+		"/uploads/videos/../../../etc/passwd",
+		"/uploads/",
+		"/etc/passwd",
+		"videos/clip.mp4",
+		"https://example.com/clip.mp4",
+	} {
+		outside = append(outside, addVideo(videoURL))
+	}
+	inside := addVideo("/uploads/videos/clip.mp4")
+
+	svc := transcoding.NewTranscodingService(db, t.TempDir(), 1, uploads)
+	defer svc.Shutdown()
+	if err := svc.ResumeUnfinished(); err != nil {
+		t.Fatal(err)
+	}
+	waitForStatus(t, db, inside, "ready")
+	for _, id := range outside {
+		waitForStatus(t, db, id, "failed")
+	}
+
+	got, err := os.ReadFile(calls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(uploads, "videos", "clip.mp4")
+	if strings.Count(string(got), "\n") != 1 || !strings.Contains(string(got), "-i "+want+" ") {
+		t.Errorf("FFmpeg calls:\n%s\nwant a single one, for %s", got, want)
+	}
+}
+
+func TestQueueTranscoding_RejectsPathsOutsideUploads(t *testing.T) {
+	root := t.TempDir()
+	uploads := filepath.Join(root, "uploads")
+	svc := transcoding.NewTranscodingService(nil, t.TempDir(), 1, uploads)
+	defer svc.Shutdown()
+	for _, path := range []string{
+		filepath.Join(root, "secret.mp4"),
+		filepath.Join(root, "uploads-old", "clip.mp4"),
+		uploads + "/../secret.mp4",
+		uploads,
+	} {
+		if err := svc.QueueTranscoding(1, path, []string{"360p"}); err == nil {
+			t.Errorf("%s was queued", path)
+		}
+	}
+}
+
 // Stopping the service in the middle of a job must leave the job to be resumed.
 func TestShutdown_KeepsInterruptedJobPending(t *testing.T) {
 	db := newTestDB(t)

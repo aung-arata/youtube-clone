@@ -207,14 +207,23 @@ func (s *TranscodingService) ExtractThumbnail(sourcePath, outputDir string, vide
 	return outPath, nil
 }
 
+// checkSourcePath returns the cleaned path, or an error if it isn't a file path
+// inside the upload directory. Nothing may reach FFmpeg without this check.
+func (s *TranscodingService) checkSourcePath(path string) (string, error) {
+	cleaned := filepath.Clean(path)
+	rel, err := filepath.Rel(s.allowedInputDir, cleaned)
+	if err != nil || rel == "." || !filepath.IsLocal(rel) {
+		return "", fmt.Errorf("invalid source path: outside of allowed upload directory")
+	}
+	return cleaned, nil
+}
+
 // QueueTranscoding adds a video to the transcoding queue for specified qualities
 func (s *TranscodingService) QueueTranscoding(videoID int, sourcePath string, qualities []string) error {
-	// Validate source path to prevent path traversal
-	cleaned := filepath.Clean(sourcePath)
-	if !strings.HasPrefix(cleaned, s.allowedInputDir) {
-		return fmt.Errorf("invalid source path: outside of allowed upload directory")
+	sourcePath, err := s.checkSourcePath(sourcePath)
+	if err != nil {
+		return err
 	}
-	sourcePath = cleaned
 
 	for _, quality := range qualities {
 		preset, ok := QualityPresets[quality]
@@ -287,7 +296,7 @@ func (s *TranscodingService) ResumeUnfinished() error {
 	}
 	defer rows.Close()
 
-	var jobs []*TranscodingJob
+	var jobs, rejected []*TranscodingJob
 	for rows.Next() {
 		var job TranscodingJob
 		var videoURL string
@@ -295,12 +304,26 @@ func (s *TranscodingService) ResumeUnfinished() error {
 			return fmt.Errorf("failed to read unfinished job: %w", err)
 		}
 		job.Status = "pending"
-		job.SourcePath = filepath.Join(s.allowedInputDir, strings.TrimPrefix(videoURL, "/uploads/"))
 		job.OutputPath = s.outputPath(job.VideoID, job.TargetQuality)
+
+		relPath, isUpload := strings.CutPrefix(videoURL, "/uploads/")
+		sourcePath, err := s.checkSourcePath(filepath.Join(s.allowedInputDir, relPath))
+		if !isUpload || err != nil {
+			rejected = append(rejected, &job)
+			continue
+		}
+		job.SourcePath = sourcePath
 		jobs = append(jobs, &job)
 	}
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("failed to read unfinished jobs: %w", err)
+	}
+
+	// A job whose video doesn't point at an uploaded file can never run.
+	for _, job := range rejected {
+		log.Printf("Not resuming job %d: the URL of video %d is not an uploaded file", job.ID, job.VideoID)
+		s.updateJobStatus(job.ID, "failed", 0, "Source is not an uploaded file")
+		s.updateQualityStatus(job.VideoID, job.TargetQuality, "failed")
 	}
 
 	videoIDs, err := s.videosWithStaleStatus()
