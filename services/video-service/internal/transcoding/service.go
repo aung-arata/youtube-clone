@@ -193,16 +193,17 @@ func (s *TranscodingService) ExtractThumbnail(sourcePath, outputDir string, vide
 		outPath,
 	}
 	cmd := exec.Command(s.ffmpegPath, args...)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return "", fmt.Errorf("thumbnail extraction failed: %v\n%s", err, out)
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		// Older FFmpeg versions exit successfully without writing a file when the
+		// offset is past the end of the clip. FFmpeg 8 exits with an error.
+		_, err = os.Stat(outPath)
 	}
-	// FFmpeg exits successfully without writing a file when the offset is past
-	// the end of the clip.
-	if _, err := os.Stat(outPath); err != nil {
+	if err != nil {
 		if atSecond > 0 {
 			return s.ExtractThumbnail(sourcePath, outputDir, videoID, 0)
 		}
-		return "", fmt.Errorf("thumbnail extraction produced no image: %w", err)
+		return "", fmt.Errorf("thumbnail extraction failed: %w\n%s", err, out)
 	}
 	return outPath, nil
 }

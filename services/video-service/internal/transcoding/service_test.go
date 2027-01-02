@@ -1,6 +1,8 @@
 package transcoding
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -80,5 +82,40 @@ func TestQualityPresets_HigherResolutionHigherBitrate(t *testing.T) {
 	}
 	if p720.Bitrate >= p1080.Bitrate {
 		t.Errorf("720p bitrate (%d) should be less than 1080p bitrate (%d)", p720.Bitrate, p1080.Bitrate)
+	}
+}
+
+// Seeking past the end of a clip writes nothing. Older FFmpeg versions still
+// exit with 0 then, FFmpeg 8 exits with an error. Both have to fall back to the
+// first frame.
+func TestExtractThumbnail_FallsBackToFirstFrame(t *testing.T) {
+	for name, exitCode := range map[string]string{"FFmpeg 6": "0", "FFmpeg 8": "234"} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			ffmpeg := filepath.Join(dir, "ffmpeg")
+			script := `#!/bin/sh
+if [ "$2" != "0.00" ]; then exit ` + exitCode + `; fi
+for out; do :; done
+echo image > "$out"
+`
+			if err := os.WriteFile(ffmpeg, []byte(script), 0755); err != nil {
+				t.Fatal(err)
+			}
+			svc := &TranscodingService{ffmpegPath: ffmpeg}
+			path, err := svc.ExtractThumbnail("clip.mp4", dir, 1, 3)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(path); err != nil {
+				t.Errorf("no thumbnail: %v", err)
+			}
+		})
+	}
+}
+
+func TestExtractThumbnail_ReportsUnreadableVideo(t *testing.T) {
+	svc := &TranscodingService{ffmpegPath: "false"}
+	if _, err := svc.ExtractThumbnail("broken.mp4", t.TempDir(), 1, 3); err == nil {
+		t.Error("expected an error for a video FFmpeg can't read")
 	}
 }
