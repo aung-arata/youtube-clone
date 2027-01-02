@@ -2,8 +2,6 @@
 
 All requests go through the **API Gateway** at `http://localhost:8080/api`. The gateway routes each request to the appropriate microservice.
 
-> **Note:** Endpoints for subscriptions and playlists listed below are implemented in the legacy monolith (`backend/`). They are not yet ported to the microservices gateway. For microservices-only endpoints see the **Notifications** and **Video Analytics** sections.
-
 ## Base URL
 ```
 http://localhost:8080/api
@@ -1308,41 +1306,6 @@ curl -X POST http://localhost:8080/api/users/1/notifications/mark-all-read
 
 ---
 
-## Real-time Notifications (WebSocket)
+## Real-time Notifications
 
-Connect to receive push notifications without polling.
-
-**Endpoint:** `ws://localhost:8080/api/users/{userId}/notifications/ws`
-
-**Message format (server → client):**
-```json
-{
-  "type": "notification",
-  "payload": {
-    "id": 1,
-    "user_id": 123,
-    "type": "subscription",
-    "title": "New Video",
-    "message": "Your favorite channel uploaded a new video",
-    "link": "/videos/456",
-    "is_read": false,
-    "created_at": "2024-01-01T12:00:00Z"
-  }
-}
-```
-
-**Client example (JavaScript):**
-```javascript
-const ws = new WebSocket('ws://localhost:8080/api/users/123/notifications/ws');
-
-ws.onmessage = (event) => {
-  const data = JSON.parse(event.data);
-  if (data.type === 'notification') {
-    showNotification(data.payload);
-  }
-};
-
-// Keep alive
-setInterval(() => ws.send(JSON.stringify({ type: 'ping' })), 30000);
-```
-
+Not available yet. The frontend asks for the unread count every 30 seconds.

@@ -1,6 +1,6 @@
 # Feature Parity: Monolith vs Microservices
 
-This document describes the feature parity between the monolithic backend and the microservices architecture.
+This document describes the feature parity between the original monolithic backend and the microservices architecture. The monolith (`/backend`) has been removed from the repository and is only in the git history.
 
 ## Core API Features
 

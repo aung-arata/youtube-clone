@@ -1,71 +1,71 @@
 # YouTube Clone — Roadmap
 
+Each mark was checked against the code on 31 December 2026.
+
 ## Legend
-- ✅ Done
-- 🚧 In Progress
+- ✅ Works
+- 🚧 Partly there, the line says what is missing
 - ⬜ Planned
 
 ---
 
 ## Phase 0 — Critical Bug Fixes ✅
-- ✅ Fix DB password hardcoding → env vars
-- ✅ Fix duplicate package declarations in test files
-- ✅ Remove compiled binaries from git / update `.gitignore`
-- ✅ Remove `go.work` — services are independent modules
+- ✅ DB passwords come from env vars
+- ✅ Duplicate package declarations in test files removed
+- ✅ Compiled binaries removed from git
+- ✅ `go.work` removed — services are independent modules
 
-## Phase 1 — Backend Safety & Hardening ✅
-- ✅ Atomic video status promotion (no partial-ready state)
-- ✅ Stricter metadata validation on upload
-- ✅ Block video player until transcoding complete
-- ✅ Auth handler security fixes (user-service)
-- ✅ Hub/WebSocket test hardening
-- ✅ Unit tests across all Go services
+## Phase 1 — Backend Safety & Hardening 🚧
+- ✅ Uploads work on a fresh install, and a video becomes ready on its own
+- ✅ Title, description, category and visibility checked when video details are edited
+- 🚧 Same checks on the first upload: only title and visibility so far
+- ✅ Player blocked until transcoding is complete
+- 🚧 Transcoded qualities are created but not served: the player always gets the original file
+- ✅ Login and ownership checks on comments, playlists, plans, subscriptions, notifications and history
+- 🚧 Private videos are hidden, but anyone who knows a file's address can still open the file itself
+- ✅ Rate limit per IP address on the API gateway
+- 🚧 Tests: access rules and uploads run against a real database, most other handlers are only tested for bad input
 
-## Phase 2 — Frontend Navigation Wiring ✅
-- ✅ Sidebar navigation wired to routes
-- ✅ `/trending` — TrendingPage fetches from video-service
-- ✅ `/subscriptions` — SubscriptionsPage fetches from user-service
-- ✅ `/notifications` — NotificationsPage fetches from notification-service
-- ✅ `/history` — WatchHistory component fetches from history-service
-- ✅ `/playlists` — PlaylistsPage + PlaylistDetailPage
-- ✅ `/profile/:userId` — UserProfile component
-- ✅ CI pipeline fix (frontend leaked into Go services matrix)
-- ✅ Node.js upgraded to 20 (Vite 7 requirement)
+## Phase 2 — Frontend Navigation 🚧
+- ✅ `/trending`, `/subscriptions`, `/notifications`, `/history`, `/playlists`, `/playlists/:id`
+- 🚧 `/profile/:userId` always shows your own profile
+- 🚧 Library, Watch Later and Liked Videos in the sidebar lead to the home page
+- ⬜ `/history` and `/profile` ask signed-out visitors to sign in instead of loading forever
 
-## Phase 3 — Backend API Completeness ✅
-- ✅ `GET /api/videos/trending` — video-service + gateway
-- ✅ `GET /api/users/:id/subscriptions` — user-service + gateway
-- ✅ `POST/DELETE /api/users/:id/subscriptions/:channel` — subscribe/unsubscribe
-- ✅ `GET /api/users/:id/notifications` — notification-service + gateway
-- ✅ `POST /api/users/:id/notifications/read` — mark notifications read
-- ✅ `GET /api/users/:id/history` — history-service + gateway
-- ✅ `GET /api/playlists/:id` — video-service + gateway
-- ✅ API gateway routing for all new endpoints
+## Phase 3 — Backend API ✅
+- ✅ `GET /api/videos/trending`
+- ✅ `GET`, `POST /api/users/:id/subscriptions`, `DELETE /api/users/:id/subscriptions/:channel`
+- ✅ `GET /api/users/:id/notifications`, `POST /api/users/:id/notifications/mark-all-read`
+- ✅ `GET`, `POST /api/users/:id/history`
+- ✅ Playlist create, read, update and delete, and adding and removing videos
 
-## Phase 4 — Search & Discovery ⬜
-- ⬜ Search bar in Header wired to backend
-- ⬜ `GET /api/videos/search?q=` endpoint
-- ⬜ Search results page
-- ⬜ Category/tag filtering
+## Phase 4 — Search & Discovery 🚧
+- ✅ Search bar in the header, using `GET /api/videos?q=`
+- ✅ Category filter on the home page
+- ⬜ Search results page with its own address
 
-## Phase 5 — Auth & User Experience Polish ⬜
-- ⬜ Subscribe button on VideoPage wired to API
-- ⬜ Like/dislike on VideoPage wired to API
-- ⬜ Comment submit wired to API
-- ⬜ User avatar upload
-- ⬜ Persistent auth (refresh tokens / remember me)
+## Phase 5 — User Experience 🚧
+- ✅ Comments and replies
+- 🚧 Like and dislike count every click, signed in or not. Planned: one per user
+- ⬜ Subscribe button on the video page (the API is ready)
+- ⬜ Create playlists and add videos to them in the frontend (the API is ready)
+- ⬜ Avatar upload (a link to an image works)
+- ⬜ Sign-ins that last longer than 24 hours
+- ⬜ Real-time notifications: the WebSocket hub is written, but no route uses it
 
-## Phase 6 — Admin & Observability ⬜
-- ⬜ PHP admin service integration with frontend
-- ⬜ Admin dashboard: user management, video moderation
-- ⬜ Structured logging across all Go services
-- ⬜ Health check endpoints standardized
+## Phase 6 — Admin & Observability 🚧
+- 🚧 Admin service: has a JSON API for CMS, email templates, reports and a read-only moderation queue. It has no login and has not been checked since the upgrade to Symfony 8.1
+- ⬜ Admin pages in the frontend
+- 🚧 Tracing: only the API gateway sends traces
+- ⬜ Application metrics and Grafana dashboards
+- ⬜ Structured logging in the Go services
+- 🚧 Every service has a health endpoint, but none checks its database
 - ⬜ Docker Compose production config
 
-## Phase 7 — Production Readiness ⬜
-- ⬜ HTTPS / TLS termination
-- ⬜ Rate limiting on API gateway
+## Phase 7 — Production Readiness 🚧
+- 🚧 CI runs the Go and frontend tests and builds the images. The admin service has no tests
+- 🚧 Versioned migrations run at startup in the video service. The other Go services still create their tables directly
+- ⬜ HTTPS: the TLS code in the gateway is not used yet
 - ⬜ CDN / object storage for video files (S3-compatible)
-- ⬜ Database migrations versioned and automated
-- ⬜ CI/CD: automated deploy on merge to main
+- ⬜ Automated deploy on merge to main
 - ⬜ E2E tests (Playwright or Cypress)

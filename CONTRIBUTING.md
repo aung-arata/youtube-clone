@@ -30,7 +30,8 @@ Thank you for your interest in contributing to this YouTube Clone project! This 
 ```bash
 git clone https://github.com/YOUR_USERNAME/youtube-clone.git
 cd youtube-clone
-docker compose -f docker-compose.microservices.yml up -d
+cp .env.example .env   # set POSTGRES_PASSWORD and JWT_SECRET
+docker compose up -d
 ```
 
 See [GETTING_STARTED.md](GETTING_STARTED.md) for local (non-Docker) setup.
@@ -56,9 +57,7 @@ youtube-clone/
 │   ├── notification-service/  # Go — notifications, WebSocket
 │   └── admin-service/         # PHP/Symfony — admin dashboard, CMS
 │
-├── backend/                   # Deprecated monolith (reference only)
-├── docker-compose.microservices.yml
-├── docker-compose.yml         # Deprecated monolith compose
+├── docker-compose.yml         # Full stack
 └── .github/workflows/         # CI/CD pipelines
 ```
 
@@ -141,8 +140,6 @@ func TestGetVideo_Success(t *testing.T) {
 
 ### Frontend Tests
 
-(Tests to be added)
-
 ```bash
 cd frontend
 npm test
@@ -211,7 +208,7 @@ kill -9 <PID>
 ```
 
 ### Database Connection Issues
-- Ensure the correct service database is running: `docker compose -f docker-compose.microservices.yml ps`
+- Ensure the correct service database is running: `docker compose ps`
 - Check env vars in your shell or compose file
 - See [ENVIRONMENT.md](ENVIRONMENT.md) for all variables
 

@@ -11,7 +11,7 @@ POSTGRES_PASSWORD=your_strong_password_here
 JWT_SECRET=your_jwt_secret_key_here
 ```
 
-These variables are shared across microservice containers.
+`JWT_SECRET` signs the login tokens. Every Go service except the gateway checks tokens with it, so it has to be the same in all of them.
 
 ## API Gateway (port 8080)
 
@@ -35,15 +35,14 @@ DB_PORT=5432
 DB_USER=postgres
 DB_PASSWORD=$POSTGRES_PASSWORD
 DB_NAME=video_service_db
+JWT_SECRET=$JWT_SECRET
 ```
 
-Optional — for HTTPS and transcoding:
+Optional — for transcoding (defaults shown):
 ```env
-TLS_ENABLED=true
-TLS_CERT_FILE=/path/to/cert.pem
-TLS_KEY_FILE=/path/to/key.pem
-FFMPEG_PATH=/usr/bin/ffmpeg
-TRANSCODING_OUTPUT_DIR=/uploads/transcoded
+FFMPEG_PATH=ffmpeg
+TRANSCODING_OUTPUT_DIR=/tmp/transcoded
+TRANSCODING_MAX_CONCURRENT=2
 ```
 
 ## User Service (port 8082)
@@ -55,6 +54,7 @@ DB_PORT=5432
 DB_USER=postgres
 DB_PASSWORD=$POSTGRES_PASSWORD
 DB_NAME=user_service_db
+JWT_SECRET=$JWT_SECRET
 ```
 
 ## Comment Service (port 8083)
@@ -66,6 +66,7 @@ DB_PORT=5432
 DB_USER=postgres
 DB_PASSWORD=$POSTGRES_PASSWORD
 DB_NAME=comment_service_db
+JWT_SECRET=$JWT_SECRET
 ```
 
 ## History Service (port 8084)
@@ -77,6 +78,7 @@ DB_PORT=5432
 DB_USER=postgres
 DB_PASSWORD=$POSTGRES_PASSWORD
 DB_NAME=history_service_db
+JWT_SECRET=$JWT_SECRET
 VIDEO_SERVICE_URL=http://video-service:8081
 ```
 
@@ -89,6 +91,7 @@ DB_PORT=5432
 DB_USER=postgres
 DB_PASSWORD=$POSTGRES_PASSWORD
 DB_NAME=notification_service_db
+JWT_SECRET=$JWT_SECRET
 ```
 
 ## Admin Service (port 8085) — PHP/Symfony
@@ -108,15 +111,4 @@ Create `frontend/.env` (copy from `.env.example`):
 
 ```env
 VITE_API_URL=http://localhost:8080
-```
-
-## Legacy Monolith (Deprecated)
-
-```env
-DB_HOST=localhost
-DB_PORT=5432
-DB_USER=postgres
-DB_PASSWORD=$POSTGRES_PASSWORD
-DB_NAME=youtube_clone
-PORT=8080
 ```
