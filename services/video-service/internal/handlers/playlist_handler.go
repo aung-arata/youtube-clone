@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/aung-arata/youtube-clone/services/video-service/internal/middleware"
 	"github.com/aung-arata/youtube-clone/services/video-service/internal/models"
 	"github.com/gorilla/mux"
 )
@@ -17,6 +18,30 @@ type PlaylistHandler struct {
 
 func NewPlaylistHandler(db *sql.DB) *PlaylistHandler {
 	return &PlaylistHandler{db: db}
+}
+
+// authorize checks that the playlist belongs to the signed-in caller. When it
+// doesn't, it writes the response and returns false.
+func (h *PlaylistHandler) authorize(w http.ResponseWriter, r *http.Request, playlistID int) bool {
+	userID, ok := middleware.UserID(r.Context())
+	if !ok {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return false
+	}
+	var ownerID int
+	err := h.db.QueryRowContext(r.Context(), `SELECT user_id FROM playlists WHERE id = $1`, playlistID).Scan(&ownerID)
+	if err == sql.ErrNoRows {
+		http.Error(w, "Playlist not found", http.StatusNotFound)
+		return false
+	} else if err != nil {
+		http.Error(w, "Database error", http.StatusInternalServerError)
+		return false
+	}
+	if ownerID != userID {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return false
+	}
+	return true
 }
 
 // CreatePlaylist creates a new playlist for a user
@@ -135,11 +160,12 @@ func (h *PlaylistHandler) GetPlaylist(w http.ResponseWriter, r *http.Request) {
 		       v.views, v.likes, v.dislikes, v.category, v.duration, v.uploaded_at, v.created_at, v.updated_at
 		FROM videos v
 		INNER JOIN playlist_videos pv ON pv.video_id = v.id
-		WHERE pv.playlist_id = $1
+		WHERE pv.playlist_id = $1 AND (v.visibility <> 'private' OR v.user_id = $2 OR $3)
 		ORDER BY pv.position ASC
 	`
 
-	rows, err := h.db.QueryContext(r.Context(), videoQuery, playlistID)
+	viewerID, isAdmin := viewer(r)
+	rows, err := h.db.QueryContext(r.Context(), videoQuery, playlistID, viewerID, isAdmin)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -192,6 +218,10 @@ func (h *PlaylistHandler) UpdatePlaylist(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	if !h.authorize(w, r, playlistID) {
+		return
+	}
+
 	query := `
 		UPDATE playlists
 		SET name = $1, description = $2, updated_at = CURRENT_TIMESTAMP
@@ -220,6 +250,10 @@ func (h *PlaylistHandler) DeletePlaylist(w http.ResponseWriter, r *http.Request)
 	playlistID, err := strconv.Atoi(vars["id"])
 	if err != nil {
 		http.Error(w, "Invalid playlist ID", http.StatusBadRequest)
+		return
+	}
+
+	if !h.authorize(w, r, playlistID) {
 		return
 	}
 
@@ -258,6 +292,10 @@ func (h *PlaylistHandler) AddVideoToPlaylist(w http.ResponseWriter, r *http.Requ
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	if !h.authorize(w, r, playlistID) {
 		return
 	}
 
@@ -305,6 +343,10 @@ func (h *PlaylistHandler) RemoveVideoFromPlaylist(w http.ResponseWriter, r *http
 	videoID, err := strconv.Atoi(vars["videoId"])
 	if err != nil {
 		http.Error(w, "Invalid video ID", http.StatusBadRequest)
+		return
+	}
+
+	if !h.authorize(w, r, playlistID) {
 		return
 	}
 

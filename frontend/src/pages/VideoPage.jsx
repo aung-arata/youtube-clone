@@ -35,7 +35,7 @@ function CommentReplies({ videoId, comment, user, token, apiUrl, formatDate }) {
       const res = await fetch(`${apiUrl}/api/videos/${videoId}/comments/${comment.id}/replies`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ user_id: user.id, username: user.username, content: replyText.trim() }),
+        body: JSON.stringify({ content: replyText.trim() }),
       })
       if (res.ok) {
         setReplyText('')
@@ -139,6 +139,8 @@ function VideoPage() {
   const [submitting, setSubmitting] = useState(false)
 
   const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8080'
+  // Private videos are only returned to their owner.
+  const authHeaders = token ? { Authorization: `Bearer ${token}` } : {}
 
   useEffect(() => {
     fetchVideo()
@@ -151,12 +153,12 @@ function VideoPage() {
     const viewKey = `view_counted_${id}`
     if (sessionStorage.getItem(viewKey)) return
     try {
-      await fetch(`${apiUrl}/api/videos/${id}/views`, { method: 'POST' })
+      await fetch(`${apiUrl}/api/videos/${id}/views`, { method: 'POST', headers: authHeaders })
       sessionStorage.setItem(viewKey, '1')
       if (user) {
         await fetch(`${apiUrl}/api/users/${user.id}/history`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({ video_id: parseInt(id) }),
         })
       }
@@ -168,7 +170,7 @@ function VideoPage() {
   const fetchVideo = async () => {
     try {
       setLoading(true)
-      const response = await fetch(`${apiUrl}/api/videos/${id}`)
+      const response = await fetch(`${apiUrl}/api/videos/${id}`, { headers: authHeaders })
       if (!response.ok) throw new Error('Video not found')
       const data = await response.json()
       setVideo(data)
@@ -193,7 +195,7 @@ function VideoPage() {
 
   const fetchRecommendations = async () => {
     try {
-      const response = await fetch(`${apiUrl}/api/videos/${id}/recommendations`)
+      const response = await fetch(`${apiUrl}/api/videos/${id}/recommendations`, { headers: authHeaders })
       if (response.ok) {
         const data = await response.json()
         setRecommendations(data || [])
@@ -234,8 +236,6 @@ function VideoPage() {
         },
         body: JSON.stringify({
           content: newComment,
-          user_id: user.id,
-          username: user.username,
         }),
       })
       if (response.ok) {

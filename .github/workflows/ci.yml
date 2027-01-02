@@ -174,3 +174,4 @@ jobs:
           *.cache-to=type=gha,mode=max
       env:
         POSTGRES_PASSWORD: ci_password
+        JWT_SECRET: ci_jwt_secret

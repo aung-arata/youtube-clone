@@ -179,9 +179,12 @@ RETURNING id, user_id, title, description, url, thumbnail, channel_name, channel
 	json.NewEncoder(w).Encode(video)
 }
 
-// GetTranscodingStatus returns transcoding status for a video.
+// GetTranscodingStatus returns transcoding status for a video to its owner.
+// For anyone else the video is not found, so that the answer doesn't reveal
+// whether a private video exists.
 func (h *UploadHandler) GetTranscodingStatus(w http.ResponseWriter, r *http.Request) {
-	if _, ok := r.Context().Value(middleware.UserIDKey).(int); !ok {
+	viewerID, isAdmin := viewer(r)
+	if _, ok := middleware.UserID(r.Context()); !ok {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
@@ -193,7 +196,7 @@ func (h *UploadHandler) GetTranscodingStatus(w http.ResponseWriter, r *http.Requ
 	}
 
 	var processingStatus string
-	if err := h.db.QueryRowContext(r.Context(), `SELECT processing_status FROM videos WHERE id = $1`, videoID).Scan(&processingStatus); err != nil {
+	if err := h.db.QueryRowContext(r.Context(), `SELECT processing_status FROM videos WHERE id = $1 AND (user_id = $2 OR $3)`, videoID, viewerID, isAdmin).Scan(&processingStatus); err != nil {
 		if err == sql.ErrNoRows {
 			http.Error(w, "Video not found", http.StatusNotFound)
 			return

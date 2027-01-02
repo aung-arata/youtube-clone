@@ -9,6 +9,20 @@ All requests go through the **API Gateway** at `http://localhost:8080/api`. The 
 http://localhost:8080/api
 ```
 
+## Access
+
+Send the token from `POST /auth/login` or `POST /auth/signup` as `Authorization: Bearer <token>`. The caller's identity always comes from the token, never from the request body.
+
+| Who | Can call |
+|-----|----------|
+| Anyone | Read public and unlisted videos, comments, playlists, plans and profiles; count views; like and dislike |
+| Signed in | Upload and add videos, comment and reply |
+| Owner only | Edit their comments, playlists and videos; delete their playlists and videos; read and change their history, subscriptions and notifications; read their plan |
+| Owner or admin | Delete a comment, open a private video, see the email address on a profile |
+| Admin only | `POST /users`, creating, changing and deleting plans, `PUT /users/{userId}/plan`, `POST /notifications` |
+
+These calls answer `401 Unauthorized` without a valid token and `403 Forbidden` for someone else's data. A private video answers `404 Not Found` to everyone except its owner and admins.
+
 ## Endpoints
 
 ### Health Check
@@ -329,21 +343,19 @@ Create a new comment on a video.
 **Request Body:**
 ```json
 {
-  "user_id": 1,
   "content": "Great video!"
 }
 ```
 
 **Required Fields:**
-- `user_id` - User ID (positive integer)
 - `content` - Comment content (non-empty string)
 
 **Example Request:**
 ```bash
 curl -X POST http://localhost:8080/api/videos/1/comments \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <token>" \
   -d '{
-    "user_id": 1,
     "content": "Great video!"
   }'
 ```
@@ -417,6 +429,7 @@ Update an existing comment.
 **Example Request:**
 ```bash
 curl -X PUT http://localhost:8080/api/comments/1 \
+  -H "Authorization: Bearer <token>" \
   -H "Content-Type: application/json" \
   -d '{
     "content": "Updated comment!"
@@ -451,7 +464,8 @@ Delete a comment.
 
 **Example Request:**
 ```bash
-curl -X DELETE http://localhost:8080/api/comments/1
+curl -X DELETE http://localhost:8080/api/comments/1 \
+  -H "Authorization: Bearer <token>"
 ```
 
 **Response:**
@@ -512,15 +526,11 @@ Create a reply to a comment.
 **Request Body:**
 ```json
 {
-  "user_id": 2,
-  "username": "testuser2",
   "content": "@testuser great point!"
 }
 ```
 
 **Required Fields:**
-- `user_id` - Replying user's ID
-- `username` - Replying user's username
 - `content` - Reply text (non-empty)
 
 **Example Request:**
@@ -528,7 +538,7 @@ Create a reply to a comment.
 curl -X POST http://localhost:8080/api/videos/1/comments/5/replies \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer <token>" \
-  -d '{"user_id": 2, "username": "testuser2", "content": "@testuser nice!"}'
+  -d '{"content": "@testuser nice!"}'
 ```
 
 **Response:**

@@ -138,10 +138,16 @@ func (h *HistoryHandler) GetHistory(w http.ResponseWriter, r *http.Request) {
 	for _, item := range history {
 		// Fetch video details from video service
 		videoURL := fmt.Sprintf("%s/videos/%d", videoServiceURL, item.VideoID)
-		resp, err := h.httpClient.Get(videoURL)
+		videoReq, err := http.NewRequestWithContext(r.Context(), http.MethodGet, videoURL, nil)
+		if err != nil {
+			continue
+		}
+		// Pass the caller's token on, so that their own private videos are included.
+		videoReq.Header.Set("Authorization", r.Header.Get("Authorization"))
+		resp, err := h.httpClient.Do(videoReq)
 		if err != nil {
 			// If we can't fetch video details, skip this item
-			// Note: when Get returns an error, resp is nil so no need to close
+			// Note: when Do returns an error, resp is nil so no need to close
 			continue
 		}
 

@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react'
+import { useAuth } from '../contexts/AuthContext'
 import VideoCard from './VideoCard'
 
 function WatchHistory({ userId }) {
+  const { token } = useAuth()
   const [history, setHistory] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -17,7 +19,9 @@ function WatchHistory({ userId }) {
       setLoading(true)
       setError(null)
       const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8080'
-      const response = await fetch(`${apiUrl}/api/users/${userId}/history`)
+      const response = await fetch(`${apiUrl}/api/users/${userId}/history`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
       if (!response.ok) {
         throw new Error('Failed to fetch watch history')
       }

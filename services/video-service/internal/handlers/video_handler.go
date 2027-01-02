@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/aung-arata/youtube-clone/services/video-service/internal/middleware"
 	"github.com/aung-arata/youtube-clone/services/video-service/internal/models"
 	"github.com/gorilla/mux"
 )
@@ -19,6 +20,13 @@ type VideoHandler struct {
 
 func NewVideoHandler(db *sql.DB) *VideoHandler {
 	return &VideoHandler{db: db}
+}
+
+// viewer returns the caller's user ID (0 when signed out) and whether they are
+// an admin, for queries that hide private videos from everyone but their owner.
+func viewer(r *http.Request) (int, bool) {
+	userID, _ := middleware.UserID(r.Context())
+	return userID, middleware.IsAdmin(r.Context())
 }
 
 // GetVideos returns all videos with optional search, category filter and pagination
@@ -192,16 +200,17 @@ func (h *VideoHandler) GetVideo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	viewerID, isAdmin := viewer(r)
 	query := `
 		SELECT id, user_id, title, description, url, thumbnail, channel_name,
 		       channel_avatar, visibility, processing_status, views, likes, dislikes, category, duration, uploaded_at, created_at, updated_at
 		FROM videos
-		WHERE id = $1
+		WHERE id = $1 AND (visibility <> 'private' OR user_id = $2 OR $3)
 	`
 
 	var v models.Video
 	var userID sql.NullInt64
-	err = h.db.QueryRowContext(r.Context(), query, id).Scan(&v.ID, &userID, &v.Title, &v.Description, &v.URL,
+	err = h.db.QueryRowContext(r.Context(), query, id, viewerID, isAdmin).Scan(&v.ID, &userID, &v.Title, &v.Description, &v.URL,
 		&v.Thumbnail, &v.ChannelName, &v.ChannelAvatar, &v.Visibility, &v.ProcessingStatus, &v.Views, &v.Likes, &v.Dislikes, &v.Category, &v.Duration,
 		&v.UploadedAt, &v.CreatedAt, &v.UpdatedAt)
 	if userID.Valid {
@@ -243,13 +252,20 @@ func (h *VideoHandler) CreateVideo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	userID, ok := middleware.UserID(r.Context())
+	if !ok {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+	v.UserID = &userID
+
 	query := `
-		INSERT INTO videos (title, description, url, thumbnail, channel_name, channel_avatar, duration)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		INSERT INTO videos (user_id, title, description, url, thumbnail, channel_name, channel_avatar, duration)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		RETURNING id, uploaded_at, created_at, updated_at
 	`
 
-	err := h.db.QueryRowContext(r.Context(), query, v.Title, v.Description, v.URL, v.Thumbnail,
+	err := h.db.QueryRowContext(r.Context(), query, userID, v.Title, v.Description, v.URL, v.Thumbnail,
 		v.ChannelName, v.ChannelAvatar, v.Duration).Scan(&v.ID, &v.UploadedAt, &v.CreatedAt, &v.UpdatedAt)
 
 	if err != nil {
@@ -271,15 +287,16 @@ func (h *VideoHandler) IncrementViews(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	viewerID, isAdmin := viewer(r)
 	query := `
 		UPDATE videos 
 		SET views = views + 1, updated_at = CURRENT_TIMESTAMP
-		WHERE id = $1
+		WHERE id = $1 AND (visibility <> 'private' OR user_id = $2 OR $3)
 		RETURNING views
 	`
 
 	var views int
-	err = h.db.QueryRowContext(r.Context(), query, id).Scan(&views)
+	err = h.db.QueryRowContext(r.Context(), query, id, viewerID, isAdmin).Scan(&views)
 	if err == sql.ErrNoRows {
 		http.Error(w, "Video not found", http.StatusNotFound)
 		return
@@ -407,7 +424,10 @@ func (h *VideoHandler) GetRecommendations(w http.ResponseWriter, r *http.Request
 
 	// First, get the category of the current video
 	var category string
-	err = h.db.QueryRowContext(r.Context(), "SELECT category FROM videos WHERE id = $1", id).Scan(&category)
+	viewerID, isAdmin := viewer(r)
+	err = h.db.QueryRowContext(r.Context(),
+		`SELECT category FROM videos WHERE id = $1 AND (visibility <> 'private' OR user_id = $2 OR $3)`,
+		id, viewerID, isAdmin).Scan(&category)
 	if err == sql.ErrNoRows {
 		http.Error(w, "Video not found", http.StatusNotFound)
 		return
@@ -588,10 +608,11 @@ func (h *VideoHandler) GetVideoAnalytics(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	viewerID, isAdmin := viewer(r)
 	query := `
 		SELECT id, title, views, likes, dislikes, category, uploaded_at
 		FROM videos
-		WHERE id = $1
+		WHERE id = $1 AND (visibility <> 'private' OR user_id = $2 OR $3)
 	`
 
 	var analytics struct {
@@ -606,7 +627,7 @@ func (h *VideoHandler) GetVideoAnalytics(w http.ResponseWriter, r *http.Request)
 		Engagement int     `json:"engagement"`
 	}
 
-	err = h.db.QueryRowContext(r.Context(), query, id).Scan(&analytics.ID, &analytics.Title, &analytics.Views,
+	err = h.db.QueryRowContext(r.Context(), query, id, viewerID, isAdmin).Scan(&analytics.ID, &analytics.Title, &analytics.Views,
 		&analytics.Likes, &analytics.Dislikes, &analytics.Category, &analytics.UploadedAt)
 	if err == sql.ErrNoRows {
 		http.Error(w, "Video not found", http.StatusNotFound)

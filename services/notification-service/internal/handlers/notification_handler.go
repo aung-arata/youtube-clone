@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/aung-arata/youtube-clone/services/notification-service/internal/middleware"
 	"github.com/aung-arata/youtube-clone/services/notification-service/internal/models"
 	"github.com/gorilla/mux"
 )
@@ -42,12 +43,12 @@ func (h *NotificationHandler) GetUserNotifications(w http.ResponseWriter, r *htt
 		FROM notifications
 		WHERE user_id = $1
 	`
-	
+
 	args := []interface{}{userID}
 	if unreadOnly {
 		query += " AND is_read = FALSE"
 	}
-	
+
 	query += " ORDER BY created_at DESC LIMIT $2"
 	args = append(args, limit)
 
@@ -62,7 +63,7 @@ func (h *NotificationHandler) GetUserNotifications(w http.ResponseWriter, r *htt
 	for rows.Next() {
 		var n models.Notification
 		var link sql.NullString
-		err := rows.Scan(&n.ID, &n.UserID, &n.Type, &n.Title, &n.Message, 
+		err := rows.Scan(&n.ID, &n.UserID, &n.Type, &n.Title, &n.Message,
 			&link, &n.IsRead, &n.CreatedAt)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -103,7 +104,7 @@ func (h *NotificationHandler) CreateNotification(w http.ResponseWriter, r *http.
 	`
 
 	var notification models.Notification
-	err := h.db.QueryRowContext(r.Context(), query, req.UserID, req.Type, req.Title, req.Message, 
+	err := h.db.QueryRowContext(r.Context(), query, req.UserID, req.Type, req.Title, req.Message,
 		sql.NullString{String: req.Link, Valid: req.Link != ""}).
 		Scan(&notification.ID, &notification.CreatedAt)
 	if err != nil {
@@ -132,15 +133,21 @@ func (h *NotificationHandler) MarkAsRead(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	userID, ok := middleware.UserID(r.Context())
+	if !ok {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
 	query := `
 		UPDATE notifications
 		SET is_read = TRUE
-		WHERE id = $1
+		WHERE id = $1 AND user_id = $2
 		RETURNING id
 	`
 
 	var notificationID int
-	err = h.db.QueryRowContext(r.Context(), query, id).Scan(&notificationID)
+	err = h.db.QueryRowContext(r.Context(), query, id, userID).Scan(&notificationID)
 	if err == sql.ErrNoRows {
 		http.Error(w, "Notification not found", http.StatusNotFound)
 		return
