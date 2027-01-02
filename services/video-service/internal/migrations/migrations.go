@@ -141,5 +141,27 @@ func GetAllMigrations() []Migration {
 				return err
 			},
 		},
+		{
+			Version:     5,
+			Name:        "add_video_ownership_and_status_columns",
+			Description: "Adds user_id, visibility and processing_status to the videos table",
+			Up: func(db *sql.DB) error {
+				query := `
+				ALTER TABLE videos ADD COLUMN IF NOT EXISTS user_id INTEGER;
+				ALTER TABLE videos ADD COLUMN IF NOT EXISTS visibility VARCHAR(20) NOT NULL DEFAULT 'public';
+				ALTER TABLE videos ADD COLUMN IF NOT EXISTS processing_status VARCHAR(20) NOT NULL DEFAULT 'pending';
+				`
+				_, err := db.Exec(query)
+				return err
+			},
+			Down: func(db *sql.DB) error {
+				_, err := db.Exec(`
+				ALTER TABLE videos DROP COLUMN IF EXISTS processing_status;
+				ALTER TABLE videos DROP COLUMN IF EXISTS visibility;
+				ALTER TABLE videos DROP COLUMN IF EXISTS user_id;
+				`)
+				return err
+			},
+		},
 	}
 }

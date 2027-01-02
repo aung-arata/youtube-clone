@@ -140,3 +140,14 @@ func TestAllowedImageExtensions(t *testing.T) {
 		}
 	}
 }
+
+func TestGenerateUniqueFilename_SameNameSameSecond(t *testing.T) {
+	seen := make(map[string]bool)
+	for i := 0; i < 100; i++ {
+		name := generateUniqueFilename("clip.mp4")
+		if seen[name] {
+			t.Fatalf("filename %q was generated twice", name)
+		}
+		seen[name] = true
+	}
+}

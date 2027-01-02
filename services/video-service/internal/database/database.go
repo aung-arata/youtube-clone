@@ -6,6 +6,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/aung-arata/youtube-clone/services/video-service/internal/migrations"
 	_ "github.com/lib/pq"
 )
 
@@ -55,68 +56,11 @@ func getEnv(key, defaultValue string) string {
 	return value
 }
 
+// runMigrations applies every pending versioned migration.
 func runMigrations(db *sql.DB) error {
-	query := `
-	CREATE TABLE IF NOT EXISTS videos (
-		id SERIAL PRIMARY KEY,
-		title VARCHAR(255) NOT NULL,
-		description TEXT,
-		url VARCHAR(500) NOT NULL,
-		thumbnail VARCHAR(500),
-		channel_name VARCHAR(100) NOT NULL,
-		channel_avatar VARCHAR(500),
-		views INTEGER DEFAULT 0,
-		likes INTEGER DEFAULT 0,
-		dislikes INTEGER DEFAULT 0,
-		category VARCHAR(50) DEFAULT 'General',
-		duration VARCHAR(20),
-		uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-		created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-		updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-	);
-
-	DO $$ BEGIN
-	  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='videos' AND column_name='user_id') THEN
-	    ALTER TABLE videos ADD COLUMN user_id INTEGER;
-	  END IF;
-	  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='videos' AND column_name='visibility') THEN
-	    ALTER TABLE videos ADD COLUMN visibility VARCHAR(20) NOT NULL DEFAULT 'public';
-	  END IF;
-	  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='videos' AND column_name='processing_status') THEN
-	    ALTER TABLE videos ADD COLUMN processing_status VARCHAR(20) NOT NULL DEFAULT 'pending';
-	  END IF;
-	END $$;
-
-	-- Create indexes for search performance
-	CREATE INDEX IF NOT EXISTS idx_videos_title ON videos USING gin(to_tsvector('english', title));
-	CREATE INDEX IF NOT EXISTS idx_videos_description ON videos USING gin(to_tsvector('english', description));
-	CREATE INDEX IF NOT EXISTS idx_videos_channel_name ON videos (channel_name);
-	CREATE INDEX IF NOT EXISTS idx_videos_uploaded_at ON videos (uploaded_at DESC);
-	CREATE INDEX IF NOT EXISTS idx_videos_category ON videos (category);
-
-	CREATE TABLE IF NOT EXISTS playlists (
-		id SERIAL PRIMARY KEY,
-		user_id INTEGER NOT NULL,
-		name VARCHAR(255) NOT NULL,
-		description TEXT,
-		created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-		updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-	);
-
-	CREATE TABLE IF NOT EXISTS playlist_videos (
-		id SERIAL PRIMARY KEY,
-		playlist_id INTEGER REFERENCES playlists(id) ON DELETE CASCADE,
-		video_id INTEGER REFERENCES videos(id) ON DELETE CASCADE,
-		position INTEGER NOT NULL DEFAULT 0,
-		added_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-		UNIQUE(playlist_id, video_id)
-	);
-
-	CREATE INDEX IF NOT EXISTS idx_playlists_user_id ON playlists (user_id);
-	CREATE INDEX IF NOT EXISTS idx_playlist_videos_playlist_id ON playlist_videos (playlist_id);
-	CREATE INDEX IF NOT EXISTS idx_playlist_videos_position ON playlist_videos (position);
-	`
-
-	_, err := db.Exec(query)
-	return err
+	manager := migrations.NewMigrationManager(db)
+	for _, m := range migrations.GetAllMigrations() {
+		manager.Register(m)
+	}
+	return manager.MigrateUp()
 }

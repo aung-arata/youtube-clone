@@ -1,6 +1,7 @@
 package storage
 
 import (
+"crypto/rand"
 "fmt"
 "io"
 "mime/multipart"
@@ -135,7 +136,8 @@ return fmt.Errorf("failed to delete file: %w", err)
 return nil
 }
 
-// generateUniqueFilename generates a unique filename with timestamp
+// generateUniqueFilename generates a filename that can't clash with another
+// upload of the same name in the same second, and that can't be guessed.
 func generateUniqueFilename(originalName string) string {
 ext := filepath.Ext(originalName)
 name := strings.TrimSuffix(originalName, ext)
@@ -148,7 +150,7 @@ return '_'
 }, name)
 
 timestamp := time.Now().Unix()
-return fmt.Sprintf("%s_%d%s", name, timestamp, ext)
+return fmt.Sprintf("%s_%d_%s%s", name, timestamp, rand.Text(), ext)
 }
 
 // contains checks if a slice contains a string

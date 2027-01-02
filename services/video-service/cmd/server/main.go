@@ -38,6 +38,9 @@ func main() {
 	if transcodingOutputDir == "" {
 		transcodingOutputDir = "/tmp/transcoded"
 	}
+	if err := os.MkdirAll(transcodingOutputDir, 0750); err != nil {
+		log.Fatal("Failed to create transcoding output directory:", err)
+	}
 	maxConcurrent := 2
 	if workers := os.Getenv("TRANSCODING_MAX_CONCURRENT"); workers != "" {
 		if value, parseErr := strconv.Atoi(workers); parseErr == nil && value > 0 {
@@ -46,6 +49,9 @@ func main() {
 	}
 	transcodingService := transcoding.NewTranscodingService(db, transcodingOutputDir, maxConcurrent, uploadBaseDir)
 	defer transcodingService.Shutdown()
+	if err := transcodingService.ResumeUnfinished(); err != nil {
+		log.Printf("Failed to resume unfinished transcoding jobs: %v", err)
+	}
 
 	// Create router
 	r := mux.NewRouter()
