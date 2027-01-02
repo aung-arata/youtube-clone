@@ -103,7 +103,7 @@ func newRouter(db *sql.DB, uploadHandler *handlers.UploadHandler, uploadBaseDir 
 	r.Handle("/videos/{id}/recommendations", middleware.OptionalAuthMiddleware(http.HandlerFunc(videoHandler.GetRecommendations))).Methods("GET")
 	r.Handle("/videos/{id}/analytics", middleware.OptionalAuthMiddleware(http.HandlerFunc(videoHandler.GetVideoAnalytics))).Methods("GET")
 	r.Handle("/videos", middleware.RequireLogin(videoHandler.CreateVideo)).Methods("POST")
-	r.HandleFunc("/videos/{id}/views", videoHandler.IncrementViews).Methods("POST")
+	r.Handle("/videos/{id}/views", middleware.OptionalAuthMiddleware(http.HandlerFunc(videoHandler.IncrementViews))).Methods("POST")
 	r.HandleFunc("/videos/{id}/like", videoHandler.LikeVideo).Methods("POST")
 	r.HandleFunc("/videos/{id}/dislike", videoHandler.DislikeVideo).Methods("POST")
 

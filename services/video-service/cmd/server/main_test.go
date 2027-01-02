@@ -17,7 +17,17 @@ import (
 
 	"github.com/aung-arata/youtube-clone/services/video-service/internal/database"
 	"github.com/aung-arata/youtube-clone/services/video-service/internal/handlers"
+	"github.com/aung-arata/youtube-clone/services/video-service/internal/transcoding"
 )
+
+// jwtSecret mirrors how the auth package picks its secret, so that the tests
+// also pass with JWT_SECRET set in the environment.
+func jwtSecret() []byte {
+	if secret := os.Getenv("JWT_SECRET"); secret != "" {
+		return []byte(secret)
+	}
+	return []byte("youtube-clone-secret-key-change-in-production")
+}
 
 func token(t *testing.T, userID int, role string) string {
 	t.Helper()
@@ -26,7 +36,7 @@ func token(t *testing.T, userID int, role string) string {
 		"username": fmt.Sprintf("user%d", userID),
 		"role":     role,
 		"exp":      time.Now().Add(time.Hour).Unix(),
-	}).SignedString([]byte("youtube-clone-secret-key-change-in-production"))
+	}).SignedString(jwtSecret())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +180,18 @@ func TestVideos_PrivateOnesAreHiddenFromOthers(t *testing.T) {
 			step{"owner", "GET", path, "", owner, 200},
 			step{"admin", "GET", path, "", admin, 200})
 	}
+	steps = append(steps,
+		step{"signed out adds view", "POST", "/videos/1/views", "", "", 404},
+		step{"other adds view", "POST", "/videos/1/views", "", other, 404},
+		step{"owner adds view", "POST", "/videos/1/views", "", owner, 200},
+		step{"admin adds view", "POST", "/videos/1/views", "", admin, 200},
+		step{"view of unlisted by link", "POST", "/videos/2/views", "", "", 200})
 	runSteps(t, r, append(steps, step{"unlisted by link", "GET", "/videos/2", "", "", 200}))
+
+	var views int
+	if err := db.QueryRow(`SELECT views FROM videos WHERE id = 1`).Scan(&views); err != nil || views != 2 {
+		t.Errorf("private video has %d views (%v), want 2", views, err)
+	}
 
 	for _, c := range []struct {
 		name, token string
@@ -181,4 +202,32 @@ func TestVideos_PrivateOnesAreHiddenFromOthers(t *testing.T) {
 			t.Errorf("playlist for %s: %s, want private video visible: %v", c.name, body, c.visible)
 		}
 	}
+}
+
+func TestUploadStatus_OnlyForTheOwner(t *testing.T) {
+	db := newTestDB(t)
+	svc := transcoding.NewTranscodingService(db, t.TempDir(), 1, t.TempDir())
+	t.Cleanup(svc.Shutdown)
+	uploads := t.TempDir()
+	r := newRouter(db, handlers.NewUploadHandler(db, nil, svc, uploads), uploads)
+	// The startup schema doesn't create this table yet.
+	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS transcoding_jobs (
+		id SERIAL PRIMARY KEY, video_id INTEGER NOT NULL, target_quality VARCHAR(10) NOT NULL,
+		status VARCHAR(20) DEFAULT 'pending', progress INTEGER DEFAULT 0, error_message TEXT,
+		started_at TIMESTAMP, completed_at TIMESTAMP, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO videos (user_id, title, url, channel_name, visibility, processing_status) VALUES
+		(1, 't', 'u', 'c', 'private', 'processing'), (1, 't', 'u', 'c', 'public', 'processing')`); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/upload/video/1/status", "/upload/video/2/status"} {
+		runSteps(t, r, []step{
+			{"signed out", "GET", path, "", "", 401},
+			{"other", "GET", path, "", token(t, 2, "user"), 404},
+			{"owner", "GET", path, "", token(t, 1, "user"), 200},
+			{"admin", "GET", path, "", token(t, 3, "admin"), 200},
+		})
+	}
+	runSteps(t, r, []step{{"missing", "GET", "/upload/video/9/status", "", token(t, 2, "user"), 404}})
 }

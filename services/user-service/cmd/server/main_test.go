@@ -17,6 +17,15 @@ import (
 	"github.com/aung-arata/youtube-clone/services/user-service/internal/database"
 )
 
+// jwtSecret mirrors how the auth package picks its secret, so that the tests
+// also pass with JWT_SECRET set in the environment.
+func jwtSecret() []byte {
+	if secret := os.Getenv("JWT_SECRET"); secret != "" {
+		return []byte(secret)
+	}
+	return []byte("youtube-clone-secret-key-change-in-production")
+}
+
 func token(t *testing.T, userID int, role string) string {
 	t.Helper()
 	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
@@ -24,7 +33,7 @@ func token(t *testing.T, userID int, role string) string {
 		"username": fmt.Sprintf("user%d", userID),
 		"role":     role,
 		"exp":      time.Now().Add(time.Hour).Unix(),
-	}).SignedString([]byte("youtube-clone-secret-key-change-in-production"))
+	}).SignedString(jwtSecret())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,5 +146,18 @@ func TestUsers_EmailIsOnlyShownToItsOwner(t *testing.T) {
 		{"admin sets plan", "PUT", "/users/1/plan", `{"plan_id":2}`, admin, 200},
 		{"owner reads plan", "GET", "/users/1/plan", "", token(t, 1, "user"), 200},
 		{"owner subscribes", "POST", "/users/1/subscriptions", `{"channel_name":"c"}`, token(t, 1, "user"), 201},
+	})
+}
+
+func TestUsers_ProfileUpdateNeedsItsOwner(t *testing.T) {
+	r := newRouter(newTestDB(t))
+	if rr := call(r, "POST", "/auth/signup", `{"username":"ann","email":"ann@example.com","password":"secret1"}`, ""); rr.Code != 201 {
+		t.Fatalf("signup: got %d %s", rr.Code, rr.Body)
+	}
+	update := `{"username":"anna","email":"anna@example.com","avatar":""}`
+	runSteps(t, r, []step{
+		{"signed out", "PUT", "/users/1", update, "", 401},
+		{"other", "PUT", "/users/1", update, token(t, 2, "user"), 403},
+		{"owner", "PUT", "/users/1", update, token(t, 1, "user"), 200},
 	})
 }

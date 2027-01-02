@@ -17,6 +17,15 @@ import (
 	"github.com/aung-arata/youtube-clone/services/comment-service/internal/database"
 )
 
+// jwtSecret mirrors how the auth package picks its secret, so that the tests
+// also pass with JWT_SECRET set in the environment.
+func jwtSecret() []byte {
+	if secret := os.Getenv("JWT_SECRET"); secret != "" {
+		return []byte(secret)
+	}
+	return []byte("youtube-clone-secret-key-change-in-production")
+}
+
 func token(t *testing.T, userID int, role string) string {
 	t.Helper()
 	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
@@ -24,7 +33,7 @@ func token(t *testing.T, userID int, role string) string {
 		"username": fmt.Sprintf("user%d", userID),
 		"role":     role,
 		"exp":      time.Now().Add(time.Hour).Unix(),
-	}).SignedString([]byte("youtube-clone-secret-key-change-in-production"))
+	}).SignedString(jwtSecret())
 	if err != nil {
 		t.Fatal(err)
 	}

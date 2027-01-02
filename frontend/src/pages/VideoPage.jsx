@@ -153,7 +153,7 @@ function VideoPage() {
     const viewKey = `view_counted_${id}`
     if (sessionStorage.getItem(viewKey)) return
     try {
-      await fetch(`${apiUrl}/api/videos/${id}/views`, { method: 'POST' })
+      await fetch(`${apiUrl}/api/videos/${id}/views`, { method: 'POST', headers: authHeaders })
       sessionStorage.setItem(viewKey, '1')
       if (user) {
         await fetch(`${apiUrl}/api/users/${user.id}/history`, {

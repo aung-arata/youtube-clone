@@ -287,15 +287,16 @@ func (h *VideoHandler) IncrementViews(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	viewerID, isAdmin := viewer(r)
 	query := `
 		UPDATE videos 
 		SET views = views + 1, updated_at = CURRENT_TIMESTAMP
-		WHERE id = $1
+		WHERE id = $1 AND (visibility <> 'private' OR user_id = $2 OR $3)
 		RETURNING views
 	`
 
 	var views int
-	err = h.db.QueryRowContext(r.Context(), query, id).Scan(&views)
+	err = h.db.QueryRowContext(r.Context(), query, id, viewerID, isAdmin).Scan(&views)
 	if err == sql.ErrNoRows {
 		http.Error(w, "Video not found", http.StatusNotFound)
 		return
